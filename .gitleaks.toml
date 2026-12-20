@@ -8,3 +8,18 @@ description = "Throwaway superuser password of the CI PostgreSQL service contain
 condition = "AND"
 paths = ['''\.github/workflows/ci\.yml''']
 regexes = ['''ci-throwaway-superuser''']
+
+[[allowlists]]
+description = "Throwaway passwords of the test suite and the browser walk; they exist only in test code and are hashed only in test databases"
+condition = "AND"
+paths = [
+    '''tests/builders\.py''',
+    '''tests/integration/accounts/test_login\.py''',
+    '''tests/integration/accounts/test_redeem\.py''',
+    '''tests/e2e/test_ml_17\.py''',
+]
+regexes = [
+    '''pferd-batterie-heftklammer-korrekt''',
+    '''lange-saetze-sind-gute-passwoerter''',
+    '''falsch-aber-lang-genug''',
+]

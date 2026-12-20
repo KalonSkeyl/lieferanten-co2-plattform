@@ -9,7 +9,7 @@ from django.db import connections
 from django.http import HttpRequest, HttpResponse
 
 from co2platform.accounts.models import Organization, User
-from co2platform.platform.access import Actor, acting_as
+from co2platform.platform.access import Actor, acting_as, current_actor
 from co2platform.platform.db_roles import APP_ALIAS
 from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.middleware import own_transactions
@@ -78,3 +78,14 @@ def own(request: HttpRequest, org_id: uuid.UUID) -> HttpResponse:
     with acting_as(actor):
         ProbeRecord.objects.create(supplier_org_id=org_id, label="t3")
     return HttpResponse("own")
+
+
+def context(request: HttpRequest) -> HttpResponse:
+    """Actor of the ContextVar and app.org_id of the database outside acting_as (ML-15 c)."""
+    actor = current_actor.get()
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute("SELECT current_setting('app.org_id', true)")
+        row = cursor.fetchone()
+    shown = str(actor.org_id) if actor is not None else "-"
+    value = (row[0] if row else None) or ""
+    return HttpResponse(f"actor={shown} db={value}")

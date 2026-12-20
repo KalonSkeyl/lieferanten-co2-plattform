@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from django.urls import URLPattern, URLResolver, path
+from django.urls import URLPattern, URLResolver, include, path
 
 from co2platform.platform import health
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("healthz/", health.healthz),
     path("readyz/", health.readyz),
+    path("", include("co2platform.accounts.urls")),
 ]
 
 handler400 = "co2platform.platform.views.bad_request"

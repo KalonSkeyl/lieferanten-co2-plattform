@@ -95,6 +95,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "co2platform.platform.middleware.RequestTransactionMiddleware",
+    "co2platform.accounts.middleware.ActorMiddleware",
 ]
 ROOT_URLCONF = "co2platform.config.urls"
 WSGI_APPLICATION = "co2platform.config.wsgi.application"
@@ -121,11 +122,25 @@ TEMPLATES = [
 # Database (06 8.2, 13.6)
 DATABASES = database_settings(_env, APP_ENV)
 
-# Authentication: no backend authenticates in this package; the default backend needs a unique email
+# Authentication (06 8.1, 4.3): Argon2id first, in test and ci MD5 before it (06 11.1)
 AUTH_USER_MODEL = "accounts.User"
-AUTHENTICATION_BACKENDS: list[str] = []
+AUTHENTICATION_BACKENDS = ["co2platform.accounts.backends.ModelBackend"]
 LOGIN_URL = "/account/login/"
 PASSWORD_RESET_TIMEOUT = int(limits.PASSWORD_RESET_TIMEOUT.total_seconds())
+PASSWORD_HASHERS = ["co2platform.accounts.hashers.Argon2idHasher"]
+if _TESTING:
+    PASSWORD_HASHERS.insert(0, "django.contrib.auth.hashers.MD5PasswordHasher")
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("email", "display_name")},
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": limits.PASSWORD_MIN_LENGTH},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+]
 
 # Sessions
 SESSION_COOKIE_AGE = int(limits.SESSION_IDLE_TIMEOUT.total_seconds())

@@ -17,6 +17,7 @@ from co2platform.platform.db_context import (
     set_db_context,
 )
 from co2platform.platform.db_roles import APP_ALIAS
+from co2platform.platform.errors import Forbidden
 
 
 class OrgKind(StrEnum):
@@ -76,3 +77,25 @@ def acting_as(actor: Actor) -> Iterator[Actor]:
         with _bind_actor(actor):
             yield actor
         set_db_context(outer)
+
+
+@contextmanager
+def bind_request_actor(actor: Actor | None) -> Iterator[None]:
+    """Bind the actor of a request to the ContextVar only (Q-57); no database access.
+
+    The database context comes from acting_as alone. After an acting_as block the transaction
+    keeps the context of this outer actor (acting_as restores it), which is the same tenant.
+    """
+    token = current_actor.set(actor)
+    try:
+        yield
+    finally:
+        current_actor.reset(token)
+
+
+def require_actor() -> Actor:
+    """The actor of the running request; the prefix gate has already refused anonymous users."""
+    actor = current_actor.get()
+    if actor is None:
+        raise Forbidden()
+    return actor

@@ -1,0 +1,8 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if form.errors %}Fehler: {% endif %}Anmelden{% endblock %}
+{% block content %}
+<h1>Anmelden</h1>
+<form method="post" action="{% url 'accounts:login' %}" hx-post="{% url 'accounts:login' %}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop" novalidate>
+{% include "accounts/_login_fields.html" %}
+</form>
+{% endblock %}

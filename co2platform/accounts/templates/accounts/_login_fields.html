@@ -1,0 +1,9 @@
+{% if fragment %}<title>{% if form.errors %}Fehler: {% endif %}Anmelden – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+<input type="hidden" name="next" value="{{ next }}">
+<label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+{{ form.email }}
+<label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+{{ form.password }}
+<button type="submit" id="login-submit">Anmelden</button>

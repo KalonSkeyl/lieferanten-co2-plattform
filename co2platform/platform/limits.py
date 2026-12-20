@@ -12,3 +12,6 @@ STATEMENT_TIMEOUT: Final = timedelta(seconds=40)
 LOCK_TIMEOUT_DEFAULT: Final = timedelta(seconds=5)
 IDLE_IN_TRANSACTION_TIMEOUT: Final = timedelta(seconds=60)
 LOCK_TIMEOUT_CALC_INPUTS: Final = timedelta(seconds=10)
+SESSION_ABSOLUTE_MAX: Final = timedelta(hours=12)
+PASSWORD_MIN_LENGTH: Final = 15
+PASSWORD_MAX_LENGTH: Final = 128

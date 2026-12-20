@@ -15,6 +15,7 @@ urlpatterns: list[URLPattern] = [
     path("probe/login-then-fail/<uuid:user_id>/", views.login_then_fail),
     path("probe/records/<uuid:org_id>/<uuid:record_id>/", views.record),
     path("probe/own/<uuid:org_id>/", views.own),
+    path("probe/context/", views.context),
 ]
 
 handler400 = config_urls.handler400

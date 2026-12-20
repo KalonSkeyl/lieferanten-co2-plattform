@@ -71,6 +71,7 @@ print(json.dumps({
     "STATICFILES_BACKEND": settings.STORAGES["staticfiles"]["BACKEND"],
     "MAILERS_DEFAULT_BACKEND": settings.MAILERS["default"]["BACKEND"],
     "MAILERS_DEFAULT_TIMEOUT": settings.MAILERS["default"]["OPTIONS"]["timeout"],
+    "PASSWORD_HASHERS": settings.PASSWORD_HASHERS,
     "PROBE_INSTALLED": "tests.probe" in settings.INSTALLED_APPS,
 }))
 """
@@ -95,6 +96,7 @@ EXPECTED_PRODUCTION = {
     "STATICFILES_BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
     "MAILERS_DEFAULT_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
     "MAILERS_DEFAULT_TIMEOUT": 5,
+    "PASSWORD_HASHERS": ["co2platform.accounts.hashers.Argon2idHasher"],
     "PROBE_INSTALLED": False,
 }
 
@@ -177,6 +179,7 @@ EXPECTED_MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "co2platform.platform.middleware.RequestTransactionMiddleware",
+    "co2platform.accounts.middleware.ActorMiddleware",
 ]
 
 
@@ -282,3 +285,11 @@ def test_probe_app_is_installed_in_the_test_settings() -> None:
 def test_role_switch_pattern_covers_set_local_role() -> None:
     assert ROLE_SWITCH.search("SET LOCAL ROLE co2p_app")
     assert ROLE_SWITCH.search("set role co2p_app")
+
+
+def test_test_settings_hash_with_md5_first_and_argon2id_next() -> None:
+    assert settings.PASSWORD_HASHERS == [
+        "django.contrib.auth.hashers.MD5PasswordHasher",
+        "co2platform.accounts.hashers.Argon2idHasher",
+    ]
+    assert settings.AUTHENTICATION_BACKENDS == ["co2platform.accounts.backends.ModelBackend"]
