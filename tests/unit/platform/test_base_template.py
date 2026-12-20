@@ -21,6 +21,7 @@ EXPECTED_CONFIG = {
         {"code": "[23]..", "swap": True},
         {"code": "422", "swap": True},
         {"code": "409", "swap": True},
+        {"code": "429", "swap": True},
         {"code": "[45]..", "swap": False, "error": True},
         {"code": "...", "swap": True},
     ],

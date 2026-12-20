@@ -48,8 +48,13 @@ def normalize(text: object) -> str:
     return " ".join(str(text).split())
 
 
+# Tables of a later package that exist already (Plan P05 T1): their CHECK and index names are
+# compared like those of SPEC_PACKAGES; they have no RLS, policy or trigger in the spec.
+EARLY_TABLES = ("accounts_throttle",)
+
+
 def spec_tables() -> list[str]:
-    return spec_sql.tables(SPEC_PACKAGES)
+    return [*spec_sql.tables(SPEC_PACKAGES), *EARLY_TABLES]
 
 
 def set_context(kind: str, role: str, org: str = "", user: str = "") -> None:

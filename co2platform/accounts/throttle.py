@@ -1,0 +1,81 @@
+"""Throttling of the public account routes (06 8.6, 03 D.3): keys, windows and the decisions.
+
+Keys are HMACs over the address or the source, never plain text (02 PF-12). The source is
+REMOTE_ADDR; the proxy header of production comes with operation (Paket B, NB-01). IPv6
+addresses count per prefix of THROTTLE_IPV6_PREFIX bits.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from datetime import datetime
+from enum import StrEnum
+
+from django.http import HttpRequest
+from django.utils.crypto import salted_hmac
+
+from co2platform.accounts.models import Throttle
+from co2platform.platform import counters, limits
+from co2platform.platform.db_context import short_transaction
+
+
+class Kind(StrEnum):
+    LOGIN_ACCOUNT_SOURCE = "login_account_source"
+    LOGIN_SOURCE = "login_source"
+
+
+def client_source(request: HttpRequest) -> str:
+    """REMOTE_ADDR; an IPv6 address as its network of THROTTLE_IPV6_PREFIX bits."""
+    raw = str(request.META.get("REMOTE_ADDR", ""))
+    try:
+        address = ipaddress.ip_address(raw)
+    except ValueError:
+        return raw
+    if address.version == 6:
+        network = ipaddress.ip_network(f"{address}/{limits.THROTTLE_IPV6_PREFIX}", strict=False)
+        return str(network)
+    return str(address)
+
+
+def key_hash(kind: Kind, *parts: str) -> bytes:
+    value = "\n".join(parts)
+    return salted_hmac(f"co2platform.throttle.{kind.value}", value, algorithm="sha256").digest()
+
+
+def window_start(now: datetime) -> datetime:
+    """The running window: the full hour (THROTTLE_WINDOW)."""
+    return now.replace(minute=0, second=0, microsecond=0)
+
+
+def window_end(now: datetime) -> datetime:
+    return window_start(now) + limits.THROTTLE_WINDOW
+
+
+def login_refused_until(email: str, source: str, now: datetime) -> datetime | None:
+    """Both login counters of 06 8.6, the source first; None lets the password be checked."""
+    window = window_start(now)
+    per_source = counters.hit(
+        Kind.LOGIN_SOURCE.value, key_hash(Kind.LOGIN_SOURCE, source), window, now
+    )
+    if per_source > limits.LOGIN_FAILURES_PER_SOURCE:
+        return window_end(now)
+    return counters.hit_after_wait(
+        Kind.LOGIN_ACCOUNT_SOURCE.value,
+        key_hash(Kind.LOGIN_ACCOUNT_SOURCE, normalize_email(email), source),
+        window,
+        now,
+        free=limits.LOGIN_FREE_FAILURES,
+        base=limits.LOGIN_DELAY_BASE,
+        cap=limits.LOGIN_DELAY_MAX,
+    )
+
+
+def forget_login(email: str, source: str) -> None:
+    """A successful login deletes the counter of (address, source) in every window (06 8.6)."""
+    digest = key_hash(Kind.LOGIN_ACCOUNT_SOURCE, normalize_email(email), source)
+    with short_transaction():
+        Throttle.objects.filter(kind=Kind.LOGIN_ACCOUNT_SOURCE.value, key_hash=digest).delete()
+
+
+def normalize_email(value: str) -> str:
+    return value.strip().lower()

@@ -15,7 +15,9 @@ DJANGO_TABLES: Final = frozenset(
         "auth_group_permissions",
     }
 )
-ACCOUNT_TABLES: Final = frozenset({"accounts_organization", "accounts_user", "accounts_invitation"})
+ACCOUNT_TABLES: Final = frozenset(
+    {"accounts_organization", "accounts_user", "accounts_invitation", "accounts_throttle"}
+)
 RLS_TABLES: Final = frozenset({"audit_event"})
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
 INSERT_ONLY_TABLES: Final = frozenset({"audit_event"})

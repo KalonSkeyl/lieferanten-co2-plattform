@@ -1,0 +1,7 @@
+{% extends "platform/base.html" %}
+{% block title %}Zu viele Versuche{% endblock %}
+{% block content %}
+<h1>Zu viele Versuche</h1>
+<p>Zu viele Versuche. Versuchen Sie es nach {{ until|time:"H:i" }} Uhr erneut.</p>
+<p><a href="{% url 'accounts:login' %}">Zur Anmeldung</a></p>
+{% endblock %}

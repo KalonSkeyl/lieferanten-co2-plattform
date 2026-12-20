@@ -23,6 +23,7 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "accounts_organization": READ_WRITE,
     "accounts_user": READ_WRITE,
     "accounts_invitation": READ_WRITE,
+    "accounts_throttle": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
     "audit_event": frozenset({"SELECT", "INSERT"}),
     **PROBE_GRANTS,
 }

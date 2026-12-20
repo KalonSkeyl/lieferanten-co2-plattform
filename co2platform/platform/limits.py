@@ -21,3 +21,9 @@ INVITATION_VALIDITY: Final = timedelta(days=14)
 MAIL_WORKERS: Final = 2
 MAIL_QUEUE_MAX_INTERNAL: Final = 50
 ORGANIZATION_LIST_MAX: Final = 500
+LOGIN_FREE_FAILURES: Final = 5
+LOGIN_DELAY_BASE: Final = timedelta(seconds=2)
+LOGIN_DELAY_MAX: Final = timedelta(minutes=15)
+LOGIN_FAILURES_PER_SOURCE: Final = 30
+THROTTLE_WINDOW: Final = timedelta(hours=1)
+THROTTLE_IPV6_PREFIX: Final = 64

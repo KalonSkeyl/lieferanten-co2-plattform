@@ -1,4 +1,5 @@
-"""Account tables of package 0 (04 3.4, 06 17.3 Nr. 16); no RLS (02 IS-14)."""
+"""Account tables of package 0 and the throttle table of package 1 (04 3.4, 06 17.3 Nr. 16);
+no RLS (02 IS-14)."""
 
 from __future__ import annotations
 
@@ -131,3 +132,27 @@ class Invitation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.status} invitation {self.id}"
+
+
+class Throttle(models.Model):
+    """Counter per kind, key HMAC and window (06 8.6); written only by platform.counters."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    kind = models.CharField(max_length=24)
+    key_hash = models.BinaryField()
+    window_start = models.DateTimeField()
+    count = models.IntegerField(default=1)
+    last_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "accounts_throttle"
+        indexes = (models.Index(fields=["window_start"], name="thr_window_start_idx"),)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("kind", "key_hash", "window_start"),
+                name="accounts_throttle_kind_key_hash_window_start_uniq",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.window_start:%Y-%m-%d %H:%M}"

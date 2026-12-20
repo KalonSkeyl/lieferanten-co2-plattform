@@ -1,4 +1,5 @@
-"""Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7) and the tables of package 0 (04 8.6)."""
+"""Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6) and the throttle
+table of package 1 (Plan P05 T1)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ EXPECTED_TABLES = {
     "accounts.Organization": "accounts_organization",
     "accounts.User": "accounts_user",
     "accounts.Invitation": "accounts_invitation",
+    "accounts.Throttle": "accounts_throttle",
     "audit.AuditEvent": "audit_event",
 }
 
@@ -23,7 +25,7 @@ def project_models() -> list[type[models.Model]]:
     return [model for model in apps.get_models() if model.__module__.startswith("co2platform.")]
 
 
-def test_project_tables_are_those_of_package_zero() -> None:
+def test_project_tables_are_those_built_so_far() -> None:
     tables = {model._meta.label: model._meta.db_table for model in project_models()}
     assert tables == EXPECTED_TABLES
 

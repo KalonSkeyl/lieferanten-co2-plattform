@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import uuid
+from datetime import datetime
 from typing import Final
 
 from django.conf import settings
@@ -10,6 +12,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -29,10 +32,12 @@ from co2platform.accounts.services import (
     open_invitation_id,
     redeem_invitation,
 )
+from co2platform.accounts.throttle import client_source, forget_login, login_refused_until
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
 from co2platform.platform.formfields import add_violations
+from co2platform.platform.middleware import own_transactions
 from co2platform.platform.rendering import (
     redirect_after_post,
     render_page,
@@ -66,20 +71,32 @@ def home(request: HttpRequest) -> HttpResponse:
     return HttpResponseRedirect(settings.LOGIN_URL if actor is None else home_url(actor))
 
 
+def throttled(request: HttpRequest, until: datetime, now: datetime) -> HttpResponse:
+    """429 page of 03 D.3 with the end as HH:MM and Retry-After in seconds (06 8.6 Nr. 4)."""
+    page = render_page(request, "accounts/throttled.html", {"until": until}, status=429)
+    page["Retry-After"] = str(max(1, math.ceil((until - now).total_seconds())))
+    return replace_whole_page(request, page)
+
+
+@own_transactions
 @require_http_methods(["GET", "POST"])
 def login_view(request: HttpRequest) -> HttpResponse:
+    """The counters commit in their own transaction before the password is hashed (06 8.6)."""
     actor = current_actor.get()
     if actor is not None:
         return HttpResponseRedirect(home_url(actor))
     form = LoginForm(request.POST if request.method == "POST" else None)
     status = 200
     if request.method == "POST":
-        user = authenticate(
-            request,
-            username=request.POST.get("email", ""),
-            password=request.POST.get("password", ""),
-        )
+        email = request.POST.get("email", "")
+        source = client_source(request)
+        now = timezone.now()
+        until = login_refused_until(email, source, now)
+        if until is not None:
+            return throttled(request, until, now)
+        user = authenticate(request, username=email, password=request.POST.get("password", ""))
         if isinstance(user, User):
+            forget_login(email, source)
             login(request, user)
             mark_login(request)
             return redirect_after_post(

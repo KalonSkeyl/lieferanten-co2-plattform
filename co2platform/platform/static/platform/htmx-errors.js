@@ -1,4 +1,4 @@
-// Error display of 06 9.3: htmx swaps no 4xx/5xx answer except 409 and 422; this file writes a
+// Error display of 06 9.3: htmx swaps no 4xx/5xx answer except 409, 422 and 429; this file writes a
 // short text into #alert instead and clears #status before each request. textContent only.
 (function () {
   "use strict";

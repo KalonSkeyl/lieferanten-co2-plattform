@@ -15,6 +15,8 @@ from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
 
 PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
+NEW_PASSWORD: Final = "lange-saetze-sind-gute-passwoerter"
+WRONG_PASSWORD: Final = "falsch-aber-lang-genug"
 INVITATION_LINK: Final = re.compile(r"/account/invitations/([A-Za-z0-9_-]{43})/")
 
 

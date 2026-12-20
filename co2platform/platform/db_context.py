@@ -7,9 +7,11 @@ every value is local to the transaction (is_local = true) and ends with it.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from django.db import connections
+from django.db import connections, transaction
 from django.db.transaction import TransactionManagementError
 
 from co2platform.platform import limits
@@ -49,6 +51,14 @@ def apply_transaction_limits() -> None:
                 _milliseconds(limits.IDLE_IN_TRANSACTION_TIMEOUT),
             ],
         )
+
+
+@contextmanager
+def short_transaction() -> Iterator[None]:
+    """An own transaction with the limits of 06 10.2, for work outside the request transaction."""
+    with transaction.atomic(using=APP_ALIAS):
+        apply_transaction_limits()
+        yield
 
 
 def set_db_context(actor: Actor | None) -> None:
