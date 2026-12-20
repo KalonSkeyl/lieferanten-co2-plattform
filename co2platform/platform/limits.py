@@ -1,4 +1,4 @@
-"""Limits and timeouts of 06 10.2 that settings.py reads (P01 D10); each value lives only here."""
+"""Limits and timeouts of 06 10.2; each value lives only here and has a reader (P01 D10)."""
 
 from __future__ import annotations
 
@@ -8,3 +8,6 @@ from typing import Final
 MAIL_TIMEOUT: Final = timedelta(seconds=5)
 SESSION_IDLE_TIMEOUT: Final = timedelta(minutes=60)
 PASSWORD_RESET_TIMEOUT: Final = timedelta(seconds=3600)
+STATEMENT_TIMEOUT: Final = timedelta(seconds=40)
+LOCK_TIMEOUT_DEFAULT: Final = timedelta(seconds=5)
+IDLE_IN_TRANSACTION_TIMEOUT: Final = timedelta(seconds=60)

@@ -1,0 +1,69 @@
+"""Transaction-bound database settings of 06 7.3 and 8.1.
+
+This is the only module that calls set_config (guarded by tests/architecture/test_db_context.py);
+every value is local to the transaction (is_local = true) and ends with it.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import TYPE_CHECKING
+
+from django.db import connections
+from django.db.transaction import TransactionManagementError
+
+from co2platform.platform import limits
+from co2platform.platform.db_roles import APP_ALIAS
+
+if TYPE_CHECKING:
+    from co2platform.platform.access import Actor
+
+
+def in_transaction() -> bool:
+    return connections[APP_ALIAS].in_atomic_block
+
+
+def require_transaction() -> None:
+    if not in_transaction():
+        raise TransactionManagementError("the database context needs an open transaction (06 7.3)")
+
+
+def _milliseconds(value: dt.timedelta) -> str:
+    return str(value // dt.timedelta(milliseconds=1))
+
+
+def apply_transaction_limits() -> None:
+    """statement_timeout, lock_timeout and idle_in_transaction_session_timeout of 06 10.2."""
+    require_transaction()
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute(
+            "SELECT set_config('statement_timeout', %s, true),"
+            " set_config('lock_timeout', %s, true),"
+            " set_config('idle_in_transaction_session_timeout', %s, true)",
+            [
+                _milliseconds(limits.STATEMENT_TIMEOUT),
+                _milliseconds(limits.LOCK_TIMEOUT_DEFAULT),
+                _milliseconds(limits.IDLE_IN_TRANSACTION_TIMEOUT),
+            ],
+        )
+
+
+def set_db_context(actor: Actor | None) -> None:
+    """Set app.* for the policies (04 4.11); None sets the anonymous context ''."""
+    require_transaction()
+    if actor is None:
+        values = ["", "", "", ""]
+    else:
+        values = [actor.org_kind.value, actor.role.value, str(actor.org_id), str(actor.user_id)]
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute(
+            "SELECT set_config('app.org_kind', %s, true), set_config('app.role', %s, true),"
+            " set_config('app.org_id', %s, true), set_config('app.user_id', %s, true)",
+            values,
+        )
+
+
+def check_deferred_constraints() -> None:
+    """Check deferred keys now, so a violation fails inside the caller's savepoint (06 7.3)."""
+    require_transaction()
+    connections[APP_ALIAS].check_constraints()
