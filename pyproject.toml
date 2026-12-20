@@ -38,6 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "DJ", "DTZ", "RUF", "SIM", 
 "co2platform/platform/spec/sql.py" = ["E501"]
 "co2platform/platform/db_context.py" = ["TID251"]
 "co2platform/platform/db_guard.py" = ["TID251"]
+"co2platform/platform/health.py" = ["TID251"]
 "co2platform/platform/locks.py" = ["TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports]

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from django.db import connections
+from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.backends.utils import CursorWrapper
 
 from co2platform.platform.db_roles import APP_ALIAS, APP_ROLE, OWNER_ROLE
@@ -48,6 +49,18 @@ def role_problems(cursor: CursorWrapper) -> list[str]:
     if row is None:
         return ["is_app_role"]
     return problems_from_row(row)
+
+
+def check_new_connection(sender: object, connection: BaseDatabaseWrapper, **kwargs: object) -> None:
+    """connection_created receiver of 06 8.2 (wsgi.py): close a new app connection with a role
+    problem, so the next request connects and checks again instead of reusing it."""
+    if connection.alias != APP_ALIAS:
+        return
+    with connection.cursor() as cursor:
+        problems = role_problems(cursor)
+    if problems:
+        connection.close()
+        raise DatabaseRoleViolation(", ".join(problems))
 
 
 def require_app_role() -> None:

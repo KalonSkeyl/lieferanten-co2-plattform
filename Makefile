@@ -12,7 +12,7 @@ DB_UP := up
 endif
 
 .PHONY: setup env up down migrate migrations migrations-check fmt fmt-check lint typecheck \
-	lint-imports test check check-all audit secrets deploy-check db-reset
+	lint-imports vendor-check test check check-all audit secrets deploy-check db-reset
 
 setup:
 	uv sync --locked
@@ -53,11 +53,14 @@ typecheck:
 lint-imports:
 	uv run lint-imports
 
+vendor-check:
+	uv run python tools/vendor.py check
+
 test: $(DB_UP)
 	$(UV_TEST) coverage run -m pytest
 	uv run coverage report
 
-check: fmt-check lint typecheck lint-imports test
+check: fmt-check lint typecheck lint-imports vendor-check test
 
 check-all: check audit secrets migrations-check deploy-check
 

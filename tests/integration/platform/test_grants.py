@@ -81,3 +81,8 @@ def test_schema_usage_without_create() -> None:
         [APP_ROLE, APP_ROLE],
     )[0]
     assert row == (True, False)
+
+
+def test_app_role_cannot_create_temporary_tables() -> None:
+    rights = rows("SELECT has_database_privilege(%s, current_database(), 'TEMPORARY')", [APP_ROLE])
+    assert rights == [(False,)]

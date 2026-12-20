@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-P01_TARGETS = {
+TARGETS = {
     "setup",
     "env",
     "up",
@@ -22,6 +22,7 @@ P01_TARGETS = {
     "lint",
     "typecheck",
     "lint-imports",
+    "vendor-check",
     "test",
     "check",
     "check-all",
@@ -64,7 +65,7 @@ def env_entries(name: str) -> dict[str, str]:
 
 
 def test_makefile_declares_the_p01_targets() -> None:
-    assert set(TARGET.findall(read("Makefile"))) == P01_TARGETS
+    assert set(TARGET.findall(read("Makefile"))) == TARGETS
 
 
 def test_local_test_target_starts_the_database() -> None:
@@ -111,6 +112,7 @@ def test_workflow_matches_06() -> None:
         "persist-credentials: false",
         "needs: static",
         "secrets_dir=$PWD/secrets",
+        "make fmt-check lint typecheck lint-imports vendor-check",
     ):
         assert expected in workflow
     assert "docker compose" not in workflow
@@ -145,3 +147,8 @@ def test_migrations_check_runs_in_the_test_environment() -> None:
         "uv run --env-file .env --env-file .env.test python manage.py makemigrations --check"
         " --dry-run" in output
     )
+
+
+def test_check_runs_the_vendor_check() -> None:
+    output = dry_run("check", ci=True)
+    assert "uv run python tools/vendor.py check" in output

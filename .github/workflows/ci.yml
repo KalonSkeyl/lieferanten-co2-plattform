@@ -27,7 +27,7 @@ jobs:
           version: "0.13.14"
       - run: uv sync --locked
       - run: make env
-      - run: make fmt-check lint typecheck lint-imports
+      - run: make fmt-check lint typecheck lint-imports vendor-check
 
   test:
     needs: static

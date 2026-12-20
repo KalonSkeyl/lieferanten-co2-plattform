@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from django.urls import URLPattern, URLResolver
+from django.urls import URLPattern, URLResolver, path
 
-urlpatterns: list[URLPattern | URLResolver] = []
+from co2platform.platform import health
+
+urlpatterns: list[URLPattern | URLResolver] = [
+    path("healthz/", health.healthz),
+    path("readyz/", health.readyz),
+]
 
 handler400 = "co2platform.platform.views.bad_request"
 handler403 = "co2platform.platform.views.permission_denied"
