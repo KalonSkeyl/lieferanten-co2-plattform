@@ -63,6 +63,17 @@ def set_db_context(actor: Actor | None) -> None:
         )
 
 
+def set_lock_timeout(value: dt.timedelta) -> None:
+    """lock_timeout for the rest of the transaction (06 6.5 Regel 3, 10.2).
+
+    A caller that raised it for one wait sets LOCK_TIMEOUT_DEFAULT again afterwards, not the value
+    it found: the default is the only other value the code sets (K76-13).
+    """
+    require_transaction()
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute("SELECT set_config('lock_timeout', %s, true)", [_milliseconds(value)])
+
+
 def check_deferred_constraints() -> None:
     """Check deferred keys now, so a violation fails inside the caller's savepoint (06 7.3)."""
     require_transaction()

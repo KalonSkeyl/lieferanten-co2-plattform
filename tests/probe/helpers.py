@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 
+from django.db import connections
+
 from co2platform.accounts.models import Organization
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
+from co2platform.platform.db_roles import APP_ALIAS
 from tests.probe.models import ProbeRecord
 
 
@@ -47,3 +51,14 @@ def add_record(actor: Actor, org: Organization, label: str) -> ProbeRecord:
 def visible_records(actor: Actor) -> int:
     with acting_as(actor):
         return ProbeRecord.objects.count()
+
+
+def transaction_time() -> dt.datetime:
+    """transaction_timestamp() of the running transaction (Q-02, 09 5.4)."""
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute("SELECT transaction_timestamp()")
+        row = cursor.fetchone()
+    assert row is not None
+    moment = row[0]
+    assert isinstance(moment, dt.datetime)
+    return moment
