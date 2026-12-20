@@ -12,17 +12,28 @@ import pytest
 from co2platform.calc.codes import Code
 from co2platform.calc.formulas import context, details, position
 from co2platform.calc.selection import Candidates, candidates
-from co2platform.calc.types import Dataset, DetailCode, Origin, Part, Position, Unusable
+from co2platform.calc.types import (
+    Dataset,
+    DetailCode,
+    InputLine,
+    LineKind,
+    Origin,
+    Part,
+    Position,
+    Unusable,
+)
 from tests.calc.builders import (
     EVIDENCE,
     T26,
     bom,
+    comp_line,
     dataset,
     hybrid_version,
     master,
     mat_line,
     params,
     part,
+    pcf_version,
     product,
     site,
     suppliers,
@@ -195,3 +206,64 @@ def test_dataset_index_keeps_the_input_order() -> None:
     # r3(DS0101, DS0099) hands the datasets over in this order; the index must not sort them
     assert [ds.dataset_id for ds in ctx.datasets_by_part["T-WELLE"]] == ["DS-0101", "DS-0099"]
     assert "T-LDECKEL" not in ctx.datasets_by_part
+
+
+def hybrid_x(*lines: InputLine) -> Dataset:
+    """DS-X: trading goods without a site block, so only the input lines decide."""
+    return dataset("DS-X", "T-X", "S-X", 2025, hybrid_version(lines))
+
+
+COMPONENT, MATERIAL = LineKind.COMPONENT, LineKind.MATERIAL
+STEEL_X = "steel_unalloyed"
+
+
+@pytest.mark.parametrize(
+    ("ds", "valid"),
+    [
+        # 05 2.6.2 (Z. 182) pieces_per_unit is required; 6.2 (Z. 494): never silently 0
+        (hybrid_x(InputLine(kind=COMPONENT, upstream_pcf=D(5))), False),
+        # 05 2.6.2 (Z. 181) material line: material_key and mass_kg_per_unit are required
+        (hybrid_x(InputLine(kind=MATERIAL, mass_kg=D(1))), False),
+        (hybrid_x(InputLine(kind=MATERIAL, material_key=STEEL_X)), False),
+        # 05 2.6.2 (Z. 178): input list with at least one line
+        (hybrid_x(), False),
+        # 05 11.7 (Z. 1029): supplier values incl. upstream_pcf <= 1 000 000
+        (dataset("DS-X", "T-X", "S-X", 2025, pcf_version("1000000", declared="H87")), True),
+        (dataset("DS-X", "T-X", "S-X", 2025, pcf_version("1000000.000001", declared="H87")), False),
+        (hybrid_x(comp_line("1", upstream="1000000")), True),
+        (hybrid_x(comp_line("1", upstream="1000000.000001")), False),
+        # 05 11.7 (Z. 1027): material mass, pieces and mass_kg_per_piece per unit <= 100 000
+        (hybrid_x(mat_line(STEEL_X, "100000")), True),
+        (hybrid_x(mat_line(STEEL_X, "100000.000001")), False),
+        (hybrid_x(comp_line("100000", upstream="1")), True),
+        (hybrid_x(comp_line("100000.000001", upstream="1")), False),
+        (hybrid_x(comp_line("1", key=STEEL_X, kg="100000.000001")), False),
+        # 05 11.6 (Z. 1020) and 2.6.2 (Z. 182): pieces_per_unit > 0
+        (hybrid_x(comp_line("0", upstream="5")), False),
+    ],
+    ids=[
+        "pieces_missing",
+        "material_key_missing",
+        "material_mass_missing",
+        "no_lines",
+        "pcf_at_limit",
+        "pcf_over_limit",
+        "upstream_at_limit",
+        "upstream_over_limit",
+        "mass_at_limit",
+        "mass_over_limit",
+        "pieces_at_limit",
+        "pieces_over_limit",
+        "mass_per_piece_over_limit",
+        "pieces_zero",
+    ],
+)
+def test_required_fields_and_limits_make_the_version_invalid(ds: Dataset, valid: bool) -> None:
+    parts = (part("T-X", mat=STEEL_X, s="S-X"),)
+    root = bom("P", "1", (10, "T-X", "1", "H87"))
+    inputs = product("P", (root,), master(T26, parts, (ds,), suppliers("S-X")))
+    found = positions_of(inputs, params())[0]
+    # 05 2.14 Nr. 6 (Z. 293): a missing required field or a value over 05 11.7 is DS_INVALID;
+    # 05 names no detail code for it, so the reasons stay empty (Plan P04 D3)
+    invalid = (Unusable(code=Code.DS_INVALID, dataset_id="DS-X", line_no=None),)
+    assert (found.dataset, found.unusable) == ((("DS-X", 1), ()) if valid else (None, invalid))

@@ -119,11 +119,23 @@ def resolve(
     return tuple(out)
 
 
-def invalid_input(boms: dict[str, Bom], leaves: tuple[Leaf, ...]) -> bool:
-    """RUN_INVALID_INPUT for BOM values outside 05 11.7 (quantity, base_quantity, q_k)."""
-    for bom in boms.values():
-        if not Decimal(0) < bom.base_quantity <= MAX_QUANTITY:
-            return True
-        if any(not Decimal(0) < p.quantity <= MAX_QUANTITY for p in bom.positions):
-            return True
+def _bom_invalid(bom: Bom) -> bool:
+    """05 2.3 and 11.7 for one BOM: base_quantity and quantity in (0, 1 000 000], pos_no > 0 and
+    unique per BOM."""
+    if not Decimal(0) < bom.base_quantity <= MAX_QUANTITY:
+        return True
+    numbers = [p.pos_no for p in bom.positions]
+    if any(n <= 0 for n in numbers) or len(set(numbers)) != len(numbers):
+        return True
+    return any(not Decimal(0) < p.quantity <= MAX_QUANTITY for p in bom.positions)
+
+
+def invalid_input(boms: dict[str, Bom]) -> bool:
+    """RUN_INVALID_INPUT for BOM values of 05 2.3 and 11.7, checked for all BOMs before `resolve`
+    (05 2.14, 10.4); only the q_k limit needs the resolution (`quantity_too_large`)."""
+    return any(_bom_invalid(bom) for bom in boms.values())
+
+
+def quantity_too_large(leaves: tuple[Leaf, ...]) -> bool:
+    """RUN_INVALID_INPUT for q_k > 10^9 (05 11.7)."""
     return any(leaf.quantity is not None and leaf.quantity > MAX_Q for leaf in leaves)

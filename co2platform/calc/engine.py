@@ -5,9 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from decimal import Decimal, localcontext
 
-from co2platform.calc.bom import BomAbort, invalid_input, resolve
+from co2platform.calc.bom import BomAbort, invalid_input, quantity_too_large, resolve
 from co2platform.calc.codes import Code
-from co2platform.calc.formulas import context, leaf_position, own_periods
+from co2platform.calc.formulas import (
+    MAX_PER_UNIT,
+    MAX_SUPPLIER_VALUE,
+    context,
+    leaf_position,
+    own_periods,
+)
 from co2platform.calc.indicators import indicators
 from co2platform.calc.numbers import CALC_CONTEXT, EMISSION_SCALE, HUNDRED, quantize
 from co2platform.calc.selection import period_end, validity
@@ -19,6 +25,7 @@ from co2platform.calc.types import (
     MasterData,
     Origin,
     Position,
+    Product,
     ProductResult,
     ProductRunInput,
     RunFailure,
@@ -27,8 +34,6 @@ from co2platform.calc.types import (
 )
 
 ENGINE_SPEC_VERSION = "calc-spec-2.7"
-MAX_PART_WEIGHT = Decimal(100000)
-MAX_SUPPLIER_VALUE = Decimal(1000000)
 
 
 def parameters_invalid(params: RunParameters) -> bool:
@@ -41,9 +46,14 @@ def master_failure(master: MasterData, params: RunParameters) -> RunFailure | No
     if master.factor_set is None or not master.factor_set.published:
         return RunFailure(code=Code.RUN_FACTOR_SET_MISSING, checkpoint=None)
     weights = [p.kg_per_base_unit for p in master.parts if p.kg_per_base_unit is not None]
-    if parameters_invalid(params) or any(not 0 < w <= MAX_PART_WEIGHT for w in weights):
+    if parameters_invalid(params) or any(not 0 < w <= MAX_PER_UNIT for w in weights):
         return RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
     return None
+
+
+def additional_invalid(product: Product) -> bool:
+    """05 11.7: an additional component is at most 1 000 000 (RUN_INVALID_INPUT, 05 10.4)."""
+    return any(not 0 <= z.value <= MAX_SUPPLIER_VALUE for z in product.additional)
 
 
 def additional(z: AdditionalComponent, params: RunParameters) -> AdditionalResult | Code:
@@ -81,15 +91,17 @@ def _product(
     failure = master_failure(master, params)
     if failure is not None or master.factor_set is None:
         return failure or RunFailure(code=Code.RUN_FACTOR_SET_MISSING, checkpoint=None)
+    boms = {b.bom_id: b for b in inputs.boms}
+    if invalid_input(boms) or additional_invalid(product):
+        return RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
     pcf_end, pcf_start = own_periods(product, params)
     ctx = context(master, master.factor_set, params, pcf_end=pcf_end, pcf_start=pcf_start)
-    boms = {b.bom_id: b for b in inputs.boms}
     leaves = resolve(product.root_bom_id, boms, ctx.parts)
     if isinstance(leaves, BomAbort):
         return ProductResult(
             status=Status.NOT_CALCULABLE, abort_code=leaves.code, abort_path=leaves.path
         )
-    if invalid_input(boms, leaves):
+    if quantity_too_large(leaves):
         return RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
     if budget_exceeded():
         return RunFailure(code=Code.RUN_TIMEOUT, checkpoint="nach der Auflösung")

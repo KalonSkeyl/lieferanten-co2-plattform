@@ -59,6 +59,9 @@ from co2platform.calc.types import (
 
 ZERO = Decimal(0)
 GRID_GEO_SITE_VALUES = 5
+UNKNOWN_GRADE = 5
+MAX_PER_UNIT = Decimal(100000)
+MAX_SUPPLIER_VALUE = Decimal(1000000)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -87,8 +90,10 @@ class Context:
         )
 
     def factor_dqr(self, choice: FactorChoice) -> Dqr:
-        end = date(choice.version.reference_year, 12, 31)
-        return grades(choice.technological, choice.geographical, temporal(end, self.pcf_end))
+        """05 8.1 row of a factor; factor_year missing = unknown, temporal 5 (05 2.9)."""
+        year = choice.version.reference_year
+        grade = UNKNOWN_GRADE if year is None else temporal(date(year, 12, 31), self.pcf_end)
+        return grades(choice.technological, choice.geographical, grade)
 
     def supplier_of(self, part: Part) -> Supplier | None:
         return self.suppliers.get(part.supplier_id or "")
@@ -222,13 +227,45 @@ def average(
     return factor_component(ctx, ComponentType.AVERAGE, m, choice, part.material)
 
 
+def _within(value: Decimal | None, limit: Decimal, *, positive: bool) -> bool:
+    """A present value in (0, limit] or [0, limit]: signs of 05 11.6, limits of 05 11.7."""
+    if value is None:
+        return False
+    return (value > ZERO if positive else value >= ZERO) and value <= limit
+
+
+def _line_violation(line: InputLine) -> bool:
+    """05 2.6.2: required fields per line kind, optional values within 05 11.6 and 11.7."""
+    if line.kind is LineKind.MATERIAL:
+        return not line.material_key or not _within(line.mass_kg, MAX_PER_UNIT, positive=True)
+    upstream_ok = line.upstream_pcf is None or _within(
+        line.upstream_pcf, MAX_SUPPLIER_VALUE, positive=False
+    )
+    per_piece_ok = line.mass_kg_per_piece is None or _within(
+        line.mass_kg_per_piece, MAX_PER_UNIT, positive=True
+    )
+    return not (_within(line.pieces, MAX_PER_UNIT, positive=True) and upstream_ok and per_piece_ok)
+
+
+def required_violation(v: DatasetVersion) -> bool:
+    """05 2.14 number 6: a required field of 05 2.6.1 or 2.6.2 is missing (input list with at
+    least one line) or a value violates 05 11.7."""
+    if v.pcf is not None and not _within(v.pcf.pcf, MAX_SUPPLIER_VALUE, positive=False):
+        return True
+    if v.hybrid is not None:
+        return not v.hybrid.lines or any(_line_violation(line) for line in v.hybrid.lines)
+    return False
+
+
 def storage_violation(ds: Dataset, v: DatasetVersion, part: Part) -> bool:
-    """Check list DS_INVALID of 05 2.14 numbers 1 to 3."""
+    """Check list DS_INVALID of 05 2.14 numbers 1 to 3 and 6."""
     if v.unit != base_unit_at(part, v.recorded_at):
         return True
     if v.pcf is not None and v.pcf.declared_unit not in {v.unit, KGM}:
         return True
-    return period_end(ds.reference_period_end, ds.data_year).year != ds.data_year
+    if period_end(ds.reference_period_end, ds.data_year).year != ds.data_year:
+        return True
+    return required_violation(v)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -325,7 +362,9 @@ def _line(ctx: Context, line: InputLine, q: Decimal, country: str, end: date) ->
             return Code.DS_LINE_NO_FACTOR
         mass = quantize(q * line.mass_kg, QUANTITY_SCALE)
         return factor_component(ctx, ComponentType.MATERIAL, mass, choice, line.material_key)
-    pieces = line.pieces if line.pieces is not None else ZERO
+    pieces = line.pieces
+    if pieces is None:
+        raise ValueError("pieces_per_unit is required; storage_violation checks it (05 2.14 Nr. 6)")
     if line.upstream_pcf is not None:
         e = emissions(quantize(q * pieces, QUANTITY_SCALE), line.upstream_pcf)
         dqr = reported_dqr(line.upstream_dqr, temporal(end, ctx.pcf_end))

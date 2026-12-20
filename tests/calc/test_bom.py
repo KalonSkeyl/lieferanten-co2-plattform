@@ -1,4 +1,4 @@
-"""BOM resolution of 05 4 with the limits of 05 11.7."""
+"""BOM resolution of 05 4 with the limits of 05 11.7, checked before the resolution."""
 
 from __future__ import annotations
 
@@ -9,8 +9,26 @@ import pytest
 
 from co2platform.calc.bom import BomAbort, Leaf, invalid_input, resolve
 from co2platform.calc.codes import Code
-from co2platform.calc.types import Bom, Part
-from tests.calc.builders import BOMS7U, LS, MT, PARTS4, PARTS7U, ROOT4, bom, boms7p, part, with_rows
+from co2platform.calc.types import Bom, Part, ProductResult, ProductRunInput, RunFailure
+from tests.calc.builders import (
+    BOMS7U,
+    DS0001,
+    LS,
+    MT,
+    PARTS4,
+    PARTS7U,
+    ROOT4,
+    TR7,
+    bom,
+    boms7p,
+    manual,
+    master,
+    part,
+    product,
+    with_rows,
+)
+from tests.calc.cases import r4, r12
+from tests.calc.runs import outcome as run_outcome
 
 
 def outcome(
@@ -121,4 +139,48 @@ def test_quantities_outside_05_11_7_are_invalid_input(
     base: str, quantity: str, invalid: bool
 ) -> None:
     root = bom("P", base, (10, "T", quantity, "H87"))
-    assert invalid_input({"P": root}, ()) is invalid  # 05 11.7: 0 < quantity <= 1 000 000
+    assert invalid_input({"P": root}) is invalid  # 05 11.7: 0 < quantity <= 1 000 000
+
+
+CYCLE_MT = with_rows(MT, (30, "BG-LS", "2000000", "H87"))
+CYCLE_LS = with_rows(LS, (30, "BG-MT", "1", "H87"))
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        # 05 2.3 (Z. 94): base_quantity > 0, at the root and in a sub BOM
+        r4(root=replace(ROOT4, base_quantity=Decimal(0))),
+        r4(ls=replace(LS, base_quantity=Decimal(0))),
+        # 05 11.7 (Z. 1025): quantity <= 1 000 000, checked before the cycle (05 2.14 Z. 293)
+        r4(mt=CYCLE_MT, ls=CYCLE_LS),
+        # 05 2.3 (Z. 96): pos_no is an integer > 0 and unique per BOM
+        r4(root=with_rows(ROOT4, (50, "T-PROFIL", "1", "MTR"))),
+        r4(mt=with_rows(MT, (0, "T-SCHRAUBE", "1", "H87"))),
+    ],
+    ids=["root_base_0", "sub_base_0", "quantity_and_cycle", "pos_no_twice", "pos_no_0"],
+)
+def test_bom_values_are_checked_before_the_resolution(inputs: ProductRunInput) -> None:
+    # 05 10.4 (Z. 946): faulty BOMs end the run with RUN_INVALID_INPUT, no product result
+    assert run_outcome(inputs) == RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
+
+
+@pytest.mark.parametrize(("value", "valid"), [("1000000", True), ("1000000.000001", False)])
+def test_additional_component_limit_of_05_11_7(value: str, valid: bool) -> None:
+    adds = (manual("Z-OWN", value, 2025),)
+    result = run_outcome(r12(DS0001, adds=adds))
+    # 05 11.7 (Z. 1029): Zusatzkomponente <= 1 000 000; 05 10.4 (Z. 946): RUN_INVALID_INPUT
+    assert isinstance(result, ProductResult) is valid
+    if not valid:
+        assert result == RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
+
+
+@pytest.mark.parametrize(("inner", "valid"), [("1000", True), ("1001", False)])
+def test_q_k_limit_is_checked_after_the_resolution(inner: str, valid: bool) -> None:
+    parts = (part("BG", bom="BG"), part("T", w="1", mat="test_r7"))
+    boms = (bom("P", "1", (10, "BG", "1000000", "H87")), bom("BG", "1", (10, "T", inner, "H87")))
+    result = run_outcome(product("P", boms, master(TR7, parts)))
+    # 05 11.7 (Z. 1026): q_k <= 10^9; q_k = 1 000 000 x 1000 = 10^9 is allowed, x 1001 is not
+    assert isinstance(result, ProductResult) is valid
+    if not valid:
+        assert result == RunFailure(code=Code.RUN_INVALID_INPUT, checkpoint=None)
