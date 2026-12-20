@@ -1,0 +1,8 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if form.errors %}Fehler: {% endif %}Lieferant anlegen{% endblock %}
+{% block content %}
+<h1>Lieferant anlegen</h1>
+<form method="post" action="{% url 'accounts:organization-create' %}" hx-post="{% url 'accounts:organization-create' %}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop" novalidate>
+{% include "accounts/_organization_fields.html" %}
+</form>
+{% endblock %}

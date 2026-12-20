@@ -8,6 +8,7 @@ the mail; the database keeps their SHA-256.
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from datetime import datetime
 from typing import Final
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, models, transaction
@@ -24,6 +26,7 @@ from django.template.loader import render_to_string
 
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
+from co2platform.accounts.selectors import open_invitations
 from co2platform.audit import api as audit
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
@@ -298,3 +301,101 @@ def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) ->
             ]
         )
     return True
+
+
+TOKEN_PATTERN: Final = re.compile(r"[A-Za-z0-9_-]{43}")
+
+
+class _NotOpen(Exception):
+    """The invitation is no longer open; the caller answers like a bad link (03 D.3)."""
+
+
+def open_invitation_id(token: str) -> uuid.UUID | None:
+    """The open invitation of a link (03 D.2 Nr. 2); None for every other case alike."""
+    if not TOKEN_PATTERN.fullmatch(token):
+        return None
+    found: uuid.UUID | None = (
+        open_invitations()
+        .filter(token_hash=token_digest(token))
+        .values_list("pk", flat=True)
+        .first()
+    )
+    return found
+
+
+def redeem_invitation(invitation_id: uuid.UUID, *, display_name: str, password: str) -> bool:
+    """Activate the invited user once (03 D.2 Nr. 5, 6); False if the invitation is not open."""
+    try:
+        with transaction.atomic(using=APP_ALIAS):
+            _redeem(invitation_id, display_name=display_name, password=password)
+    except _NotOpen:
+        return False
+    return True
+
+
+def _redeem(invitation_id: uuid.UUID, *, display_name: str, password: str) -> None:
+    invitation = Invitation.objects.select_related("user").filter(pk=invitation_id).first()
+    if invitation is None or invitation.user is None:
+        raise _NotOpen
+    locked = lock_rows(
+        Organization.objects.filter(pk=invitation.org_id, status="active"), no_key=True
+    )
+    if not locked:
+        raise _NotOpen
+    org, user = locked[0], invitation.user
+    claimed = Invitation.objects.filter(
+        pk=invitation_id, status="open", expires_at__gt=Now()
+    ).update(status="redeemed")
+    if claimed != 1:
+        raise _NotOpen
+    activated = User.objects.filter(pk=user.pk, status="invited").update(
+        status="active",
+        display_name=display_name,
+        password=make_password(password),
+        activated_at=Now(),
+    )
+    if activated != 1:
+        raise _NotOpen
+    revoked = _revoke_operator_invitations(org, user, invitation_id)
+    supplier_org_id = org.pk if org.kind == OrgKind.SUPPLIER.value else None
+    actor = Actor(user_id=user.pk, org_id=org.pk, org_kind=OrgKind(org.kind), role=Role(user.role))
+    with acting_as(actor):
+        audit.record(
+            action="invitation.redeemed",
+            object_type="invitation",
+            object_id=invitation_id,
+            actor_user_id=user.pk,
+            actor_org_id=org.pk,
+            supplier_org_id=supplier_org_id,
+            old={"user_status": "invited"},
+            new={"user_status": "active", "link_shown": invitation.link_shown_at is not None},
+        )
+        for revoked_id in revoked:
+            audit.record(
+                action="invitation.revoked",
+                object_type="invitation",
+                object_id=revoked_id,
+                actor_user_id=user.pk,
+                actor_org_id=org.pk,
+                supplier_org_id=supplier_org_id,
+                new={"reason": "first_admin_active"},
+            )
+
+
+def _revoke_operator_invitations(
+    org: Organization, user: User, invitation_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """RV-15: the first active supplier_admin ends the other invitations of operator users."""
+    if org.kind != OrgKind.SUPPLIER.value or user.role != Role.SUPPLIER_ADMIN.value:
+        return []
+    admins = User.objects.filter(org=org, role=Role.SUPPLIER_ADMIN.value, status="active")
+    if admins.exclude(pk=user.pk).exists():
+        return []
+    issued = Invitation.objects.filter(
+        org=org, status="open", created_by__org__kind=OrgKind.OPERATOR.value
+    ).exclude(pk=invitation_id)
+    revoked = list(issued.values_list("pk", flat=True))
+    Invitation.objects.filter(pk__in=revoked, status="open").update(
+        status="revoked", revoke_reason="first_admin_active"
+    )
+    return revoked

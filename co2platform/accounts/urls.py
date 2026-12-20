@@ -13,4 +13,9 @@ urlpatterns: list[URLPattern] = [
     path("account/logout/", views.logout_view, name="logout"),
     path("operator/", views.operator_home, name="operator-home"),
     path("supplier/", views.supplier_home, name="supplier-home"),
+    path("account/invitations/setup/", views.invitation_setup, name="invitation-setup"),
+    path("account/invitations/<str:token>/", views.invitation_open, name="invitation-open"),
+    path("operator/organizations/", views.organization_list, name="organization-list"),
+    path("operator/organizations/new/", views.organization_create, name="organization-create"),
+    path("operator/organizations/<uuid:org_id>/invite/", views.user_invite, name="user-invite"),
 ]

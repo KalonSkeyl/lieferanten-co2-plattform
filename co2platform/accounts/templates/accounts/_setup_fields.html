@@ -1,0 +1,11 @@
+{% if fragment %}<title>{% if form.errors %}Fehler: {% endif %}Zugang einrichten – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+<p>E-Mail-Adresse: {{ info.email }}</p>
+<label for="{{ form.display_name.id_for_label }}">{{ form.display_name.label }}</label>
+{{ form.display_name }}
+<p>So sehen Kollegen Sie in der Nutzerliste.</p>
+<label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+{{ form.password }}
+<p>Mindestens 15 Zeichen. Ein Satz aus mehreren Wörtern ist gut merkbar. Passwortmanager und Einfügen sind erlaubt.</p>
+<button type="submit" id="setup-submit">Zugang einrichten</button>

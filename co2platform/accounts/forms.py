@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from django import forms
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+
+from co2platform.accounts.models import User
+from co2platform.platform import limits
 
 
 class LoginForm(forms.Form):
@@ -18,3 +25,83 @@ class LoginForm(forms.Form):
         strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
     )
+
+
+ROLE_CHOICES = [("supplier_admin", "Administrator"), ("supplier_member", "Mitglied")]
+BREACHED = "Dieses Passwort ist aus Datenlecks bekannt. Wählen Sie ein anderes."
+
+
+class OrganizationForm(forms.Form):
+    use_required_attribute = False
+    name = forms.CharField(
+        label="Name",
+        required=False,
+        widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "organization"}),
+    )
+
+
+class InviteForm(forms.Form):
+    """The service checks the values; the form only renders them (role fixed under FIRST)."""
+
+    use_required_attribute = False
+    email = forms.CharField(
+        label="E-Mail-Adresse",
+        required=False,
+        widget=forms.EmailInput(attrs={"autofocus": True, "autocomplete": "off"}),
+    )
+
+    def __init__(self, *args: Any, admin_required: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        choices = ROLE_CHOICES[:1] if admin_required else ROLE_CHOICES
+        self.fields["role"] = forms.CharField(
+            label="Rolle", required=False, widget=forms.Select(choices=choices)
+        )
+
+
+class SetupForm(forms.Form):
+    """Name and password of 03 D.2 Nr. 3, 4; length in code points, no composition rules."""
+
+    use_required_attribute = False
+    display_name = forms.CharField(
+        label="Ihr Name",
+        required=False,
+        widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "name"}),
+    )
+    password = forms.CharField(
+        label="Passwort",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args: Any, email: str, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.email = email
+
+    def clean_display_name(self) -> str:
+        value = " ".join(str(self.cleaned_data["display_name"]).split())
+        if not value:
+            raise ValidationError("Geben Sie Ihren Namen ein.")
+        if len(value) > 100:
+            raise ValidationError("Höchstens 100 Zeichen.")
+        return value
+
+    def clean_password(self) -> str:
+        value = str(self.cleaned_data["password"])
+        if len(value) < limits.PASSWORD_MIN_LENGTH:
+            raise ValidationError(
+                f"Das Passwort hat {len(value)} Zeichen; nötig sind mindestens"
+                f" {limits.PASSWORD_MIN_LENGTH}."
+            )
+        if len(value) > limits.PASSWORD_MAX_LENGTH:
+            raise ValidationError(f"Höchstens {limits.PASSWORD_MAX_LENGTH} Zeichen.")
+        if value.casefold() == self.email.casefold():
+            raise ValidationError("Das Passwort darf nicht Ihre E-Mail-Adresse sein.")
+        probe = User(email=self.email, display_name=str(self.data.get("display_name", "")))
+        try:
+            validate_password(value, user=probe)
+        except ValidationError as error:
+            if any(item.code == "password_too_common" for item in error.error_list):
+                raise ValidationError(BREACHED) from error
+            raise
+        return value

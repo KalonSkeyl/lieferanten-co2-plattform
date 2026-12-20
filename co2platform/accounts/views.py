@@ -2,19 +2,36 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Final
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from co2platform.accounts.forms import LoginForm
+from co2platform.accounts.forms import InviteForm, LoginForm, OrganizationForm, SetupForm
 from co2platform.accounts.middleware import actor_for_user, mark_login
 from co2platform.accounts.models import User
-from co2platform.accounts.selectors import organization_name
+from co2platform.accounts.policy import authorize
+from co2platform.accounts.selectors import (
+    invitation_for_setup,
+    invite_target,
+    list_organizations,
+    organization_name,
+)
+from co2platform.accounts.services import (
+    create_supplier_org,
+    invite_supplier_user,
+    open_invitation_id,
+    redeem_invitation,
+)
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
+from co2platform.platform.errors import Conflict, ValidationFailed
+from co2platform.platform.formfields import add_violations
 from co2platform.platform.rendering import redirect_after_post, render_page
 
 LOGIN_FAILED: Final = "E-Mail-Adresse oder Passwort ist nicht richtig."
@@ -90,3 +107,131 @@ def operator_home(request: HttpRequest) -> HttpResponse:
 def supplier_home(request: HttpRequest) -> HttpResponse:
     name = organization_name(require_actor())
     return render_page(request, "accounts/supplier_home.html", {"org_name": name})
+
+
+REDEEMED: Final = "Ihr Zugang ist eingerichtet. Melden Sie sich jetzt mit Ihrem neuen Passwort an."
+SESSION_INVITATION: Final = "co2p_invitation_id"
+
+
+@require_GET
+def organization_list(request: HttpRequest) -> HttpResponse:
+    context = {"organizations": list_organizations(require_actor())}
+    return render_page(request, "accounts/organization_list.html", context)
+
+
+@require_http_methods(["GET", "POST"])
+def organization_create(request: HttpRequest) -> HttpResponse:
+    actor = require_actor()
+    authorize(actor, "RZ-03")
+    form = OrganizationForm(request.POST if request.method == "POST" else None)
+    status = 200
+    if request.method == "POST":
+        try:
+            org_id = create_supplier_org(actor, name=request.POST.get("name", ""))
+        except ValidationFailed as error:
+            add_violations(form, error)
+            status = error.status
+        else:
+            return redirect_after_post(request, reverse("accounts:user-invite", args=[org_id]))
+    return render_page(
+        request,
+        "accounts/organization_form.html",
+        {"form": form},
+        fragment="accounts/_organization_fields.html",
+        status=status,
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def user_invite(request: HttpRequest, org_id: uuid.UUID) -> HttpResponse:
+    actor = require_actor()
+    target = invite_target(actor, org_id)
+    posted = request.POST if request.method == "POST" else None
+    form = InviteForm(posted, admin_required=target.admin_required)
+    status = 200
+    if request.method == "POST":
+        try:
+            result = invite_supplier_user(
+                actor,
+                org_id=org_id,
+                email=request.POST.get("email", ""),
+                role=request.POST.get("role", ""),
+            )
+        except ValidationFailed as error:
+            add_violations(form, error)
+            status = error.status
+        except Conflict as error:
+            form.add_error(None, error.text)
+            status = error.status
+        else:
+            # The answer names the address; the token goes out only in the mail (Plan P03 D9).
+            return render_page(
+                request,
+                "accounts/invite_result.html",
+                {"result": result},
+                fragment="accounts/_invite_result.html",
+            )
+    return render_page(
+        request,
+        "accounts/invite_form.html",
+        {"form": form, "target": target},
+        fragment="accounts/_invite_fields.html",
+        status=status,
+    )
+
+
+def _no_referrer(response: HttpResponse) -> HttpResponse:
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def _invalid_link(request: HttpRequest) -> HttpResponse:
+    return _no_referrer(render_page(request, "accounts/invitation_invalid.html", {}, status=404))
+
+
+def _log_out_first(request: HttpRequest) -> HttpResponse:
+    page = render_page(request, "accounts/invitation_logout_first.html", {}, status=409)
+    return _no_referrer(page)
+
+
+@require_GET
+def invitation_open(request: HttpRequest, token: str) -> HttpResponse:
+    if current_actor.get() is not None:
+        return _log_out_first(request)
+    invitation_id = open_invitation_id(token)
+    if invitation_id is None:
+        return _invalid_link(request)
+    request.session[SESSION_INVITATION] = str(invitation_id)
+    return _no_referrer(HttpResponseRedirect(reverse("accounts:invitation-setup")))
+
+
+@require_http_methods(["GET", "POST"])
+def invitation_setup(request: HttpRequest) -> HttpResponse:
+    if current_actor.get() is not None:
+        return _log_out_first(request)
+    info = invitation_for_setup(request.session.get(SESSION_INVITATION))
+    if info is None:
+        return _invalid_link(request)
+    form = SetupForm(request.POST if request.method == "POST" else None, email=info.email)
+    status = 200
+    if request.method == "POST":
+        if not form.is_valid():
+            status = 422
+        elif redeem_invitation(
+            info.invitation_id,
+            display_name=form.cleaned_data["display_name"],
+            password=form.cleaned_data["password"],
+        ):
+            del request.session[SESSION_INVITATION]
+            messages.success(request, REDEEMED)
+            return _no_referrer(redirect_after_post(request, settings.LOGIN_URL))
+        else:
+            return _invalid_link(request)
+    page = render_page(
+        request,
+        "accounts/invitation_setup.html",
+        {"form": form, "info": info},
+        fragment="accounts/_setup_fields.html",
+        status=status,
+    )
+    return _no_referrer(page)

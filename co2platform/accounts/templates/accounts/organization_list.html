@@ -1,0 +1,19 @@
+{% extends "platform/base.html" %}
+{% block title %}Lieferanten{% endblock %}
+{% block content %}
+<h1>Lieferanten</h1>
+{% if organizations.may_create %}<p><a href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a></p>{% endif %}
+{% if organizations.rows %}
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
+<tbody>
+{% for row in organizations.rows %}
+<tr><td>{{ row.name }}</td><td>{% if row.status == "active" %}aktiv{% else %}deaktiviert{% endif %}</td><td><a href="{% url 'accounts:user-invite' row.id %}">Person einladen</a></td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Noch keine Lieferanten angelegt.</p>
+{% endif %}
+{% if organizations.truncated %}<p>Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
+{% endblock %}

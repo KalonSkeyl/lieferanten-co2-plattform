@@ -1,0 +1,7 @@
+{% extends "platform/base.html" %}
+{% block title %}Bitte abmelden{% endblock %}
+{% block content %}
+<h1>Bitte abmelden</h1>
+<p>Melden Sie sich zuerst ab.</p>
+<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit" id="logout-first">Abmelden und fortfahren</button></form>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% if fragment %}<title>{% if form.errors %}Fehler: {% endif %}Lieferant anlegen – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+<label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+{{ form.name }}
+<button type="submit" id="organization-create" name="action" value="create">Anlegen</button>

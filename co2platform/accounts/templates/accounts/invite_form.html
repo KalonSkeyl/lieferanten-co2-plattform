@@ -1,0 +1,9 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if form.errors %}Fehler: {% endif %}Person einladen{% endblock %}
+{% block content %}
+<h1>Person einladen</h1>
+<p>Lieferant: {{ target.name }}</p>
+<form method="post" action="{% url 'accounts:user-invite' target.org_id %}" hx-post="{% url 'accounts:user-invite' target.org_id %}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop" novalidate>
+{% include "accounts/_invite_fields.html" %}
+</form>
+{% endblock %}
