@@ -30,8 +30,13 @@ TARGETS = {
     "secrets",
     "deploy-check",
     "db-reset",
+    "run",
+    "e2e",
+    "e2e-setup",
+    "bootstrap",
+    "mail-up",
 }
-TARGET = re.compile(r"^([a-z][a-z-]*):", re.MULTILINE)
+TARGET = re.compile(r"^([a-z][a-z0-9-]*):", re.MULTILINE)
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)", re.MULTILINE)
 PINNED = re.compile(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}")
 DB_UP = "docker compose up -d --wait db"
@@ -113,6 +118,8 @@ def test_workflow_matches_06() -> None:
         "needs: static",
         "secrets_dir=$PWD/secrets",
         "make fmt-check lint typecheck lint-imports vendor-check",
+        "make e2e",
+        "playwright install --with-deps chromium",
     ):
         assert expected in workflow
     assert "docker compose" not in workflow
@@ -157,3 +164,28 @@ def test_check_runs_the_vendor_check() -> None:
 def test_test_target_holds_the_policy_coverage() -> None:
     output = dry_run("test", ci=True)
     assert "coverage report --fail-under=95 --include=co2platform/accounts/policy.py" in output
+
+
+def test_e2e_target_selects_the_marker() -> None:
+    output = dry_run("e2e", ci=True)
+    assert "uv run --env-file .env --env-file .env.test pytest -m e2e" in output
+    assert "docker compose" not in output
+
+
+def test_bootstrap_target_creates_the_local_operator() -> None:
+    output = dry_run("bootstrap", ci=True)
+    assert "python manage.py bootstrap_operator" in output
+    assert "--email admin@example.test --skip-existing" in output
+
+
+def test_setup_loads_no_browser_and_creates_no_operator() -> None:
+    output = dry_run("setup", ci=True)
+    assert "playwright" not in output
+    assert "bootstrap_operator" not in output
+    assert "uv run playwright install chromium" in dry_run("e2e-setup", ci=True)
+
+
+def test_mailpit_runs_only_under_its_compose_profile() -> None:
+    assert "mailpit" not in dry_run("up", ci=False)
+    assert "docker compose --profile mail up -d --wait mailpit" in dry_run("mail-up", ci=False)
+    assert "docker compose --profile mail stop" in dry_run("down", ci=False)

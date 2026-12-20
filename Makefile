@@ -1,4 +1,4 @@
-# Make targets of 06 13.4 that P01 needs. The database starts on demand; stop it with `make down`.
+# Make targets of 06 13.4 (P01-P03). The database starts on demand; stop it with `make down`.
 .DEFAULT_GOAL := check
 
 UV_RUN := uv run --env-file .env
@@ -12,7 +12,8 @@ DB_UP := up
 endif
 
 .PHONY: setup env up down migrate migrations migrations-check fmt fmt-check lint typecheck \
-	lint-imports vendor-check test check check-all audit secrets deploy-check db-reset
+	lint-imports vendor-check test check check-all audit secrets deploy-check db-reset \
+	run e2e e2e-setup bootstrap mail-up
 
 setup:
 	uv sync --locked
@@ -25,7 +26,7 @@ up:
 	docker compose up -d --wait db
 
 down:
-	docker compose stop
+	docker compose --profile mail stop
 
 migrate: $(DB_UP)
 	$(UV_MIGRATE) python manage.py migrate
@@ -83,4 +84,19 @@ db-reset:
 	@test "$(APP_ENV)" != production || { echo "db-reset: refused for APP_ENV=production" >&2; exit 1; }
 	@! grep -qx 'APP_ENV=production' .env 2>/dev/null || { echo "db-reset: refused for APP_ENV=production" >&2; exit 1; }
 	@printf 'Datenbank-Volume löschen? [ja/nein] '; read answer; test "$$answer" = ja
-	docker compose down --volumes
+	docker compose --profile mail down --volumes
+
+run: $(DB_UP)
+	$(UV_RUN) python manage.py runserver 127.0.0.1:8000
+
+bootstrap: $(DB_UP)
+	$(UV_RUN) python manage.py bootstrap_operator --company-name "Betreiber (lokal)" --email admin@example.test --skip-existing
+
+e2e-setup:
+	uv run playwright install chromium
+
+e2e: $(DB_UP)
+	$(UV_TEST) pytest -m e2e
+
+mail-up:
+	docker compose --profile mail up -d --wait mailpit

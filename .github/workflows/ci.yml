@@ -60,6 +60,38 @@ jobs:
         run: psql -h 127.0.0.1 -p 55432 -U postgres -v ON_ERROR_STOP=1 -v secrets_dir=$PWD/secrets -f docker/db/roles.sql
       - run: make migrate migrations-check test deploy-check
 
+  e2e:
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:18.7
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-superuser
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+      - run: uv sync --locked
+      - run: make env
+      - name: Create roles and database
+        env:
+          PGPASSWORD: ci-throwaway-superuser
+        run: psql -h 127.0.0.1 -p 55432 -U postgres -v ON_ERROR_STOP=1 -v secrets_dir=$PWD/secrets -f docker/db/roles.sql
+      - run: uv run playwright install --with-deps chromium
+      - run: make e2e
+
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

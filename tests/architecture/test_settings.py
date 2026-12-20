@@ -258,7 +258,7 @@ def test_every_pytest_marker_has_a_reader() -> None:
     )
     declared = [str(marker).partition(":")[0] for marker in config.get("markers", [])]
     assert [name for name in declared if f"pytest.mark.{name}" not in sources] == []
-    assert config["addopts"] == "--strict-markers"
+    assert config["addopts"] == "--strict-markers -m 'not e2e'"
 
 
 def read_repo_file(name: str) -> str:
