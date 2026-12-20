@@ -35,7 +35,7 @@ migrations:
 	$(if $(APP),uv run ruff format co2platform/$(APP)/migrations)
 
 migrations-check:
-	$(UV_RUN) python manage.py makemigrations --check --dry-run
+	$(UV_TEST) python manage.py makemigrations --check --dry-run
 
 fmt:
 	uv run ruff format .

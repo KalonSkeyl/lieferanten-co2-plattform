@@ -31,13 +31,14 @@ def owner_copy(source: uuid.UUID, *, framed: bool) -> uuid.UUID:
     copy_id = uuid.uuid7()
     with transaction.atomic(using=OWNER_ALIAS), connections[OWNER_ALIAS].cursor() as cursor:
         if framed:
+            # First in the frame: ENABLE TRIGGER refuses while deferred trigger events are
+            # pending, so the deferred keys fire at each statement from here to the commit.
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
             cursor.execute(
                 "ALTER TABLE public.probe_record DISABLE TRIGGER co2p_20_stamp_recorded_at"
             )
         cursor.execute(COPY, [str(copy_id), OLD.isoformat(), str(source)])
         if framed:
-            # ENABLE TRIGGER refuses while deferred trigger events of the insert are pending
-            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
             cursor.execute(
                 "ALTER TABLE public.probe_record ENABLE TRIGGER co2p_20_stamp_recorded_at"
             )

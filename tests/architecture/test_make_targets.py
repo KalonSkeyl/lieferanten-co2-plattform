@@ -136,3 +136,12 @@ def test_typecheck_target_runs_in_the_test_environment() -> None:
     # mypy must see the probe app, which is installed only in test and ci (P02 D4, K76-10).
     output = dry_run("typecheck", ci=False)
     assert "uv run --env-file .env --env-file .env.test mypy co2platform tests" in output
+
+
+def test_migrations_check_runs_in_the_test_environment() -> None:
+    # A forgotten migration of the probe app, installed only in test and ci, must fail locally too.
+    output = dry_run("migrations-check", ci=False)
+    assert (
+        "uv run --env-file .env --env-file .env.test python manage.py makemigrations --check"
+        " --dry-run" in output
+    )
