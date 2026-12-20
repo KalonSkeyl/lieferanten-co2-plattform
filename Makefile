@@ -59,6 +59,7 @@ vendor-check:
 test: $(DB_UP)
 	$(UV_TEST) coverage run -m pytest
 	uv run coverage report
+	uv run coverage report --fail-under=95 --include=co2platform/accounts/policy.py
 
 check: fmt-check lint typecheck lint-imports vendor-check test
 

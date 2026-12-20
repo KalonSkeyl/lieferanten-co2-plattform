@@ -152,3 +152,8 @@ def test_migrations_check_runs_in_the_test_environment() -> None:
 def test_check_runs_the_vendor_check() -> None:
     output = dry_run("check", ci=True)
     assert "uv run python tools/vendor.py check" in output
+
+
+def test_test_target_holds_the_policy_coverage() -> None:
+    output = dry_run("test", ci=True)
+    assert "coverage report --fail-under=95 --include=co2platform/accounts/policy.py" in output
