@@ -15,6 +15,13 @@ urlpatterns: list[URLPattern] = [
     path("supplier/", views.supplier_home, name="supplier-home"),
     path("account/invitations/setup/", views.invitation_setup, name="invitation-setup"),
     path("account/invitations/<str:token>/", views.invitation_open, name="invitation-open"),
+    path("account/password-reset/", views.password_reset_request, name="password-reset"),
+    path("account/password-reset/set/", views.password_reset_set, name="password-reset-set"),
+    path(
+        "account/password-reset/<str:uidb64>/<str:token>/",
+        views.password_reset_open,
+        name="password-reset-open",
+    ),
     path("operator/organizations/", views.organization_list, name="organization-list"),
     path("operator/organizations/new/", views.organization_create, name="organization-create"),
     path("operator/organizations/<uuid:org_id>/invite/", views.user_invite, name="user-invite"),

@@ -7,3 +7,4 @@
 <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
 {{ form.password }}
 <button type="submit" id="login-submit">Anmelden</button>
+<p><a href="{% url 'accounts:password-reset' %}">Passwort vergessen?</a></p>

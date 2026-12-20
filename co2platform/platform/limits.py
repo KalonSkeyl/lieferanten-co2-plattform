@@ -27,3 +27,5 @@ LOGIN_DELAY_MAX: Final = timedelta(minutes=15)
 LOGIN_FAILURES_PER_SOURCE: Final = 30
 THROTTLE_WINDOW: Final = timedelta(hours=1)
 THROTTLE_IPV6_PREFIX: Final = 64
+MAILS_PER_ADDRESS: Final = 3
+REQUESTS_PER_SOURCE: Final = 20

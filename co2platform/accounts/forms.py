@@ -87,21 +87,56 @@ class SetupForm(forms.Form):
         return value
 
     def clean_password(self) -> str:
-        value = str(self.cleaned_data["password"])
-        if len(value) < limits.PASSWORD_MIN_LENGTH:
-            raise ValidationError(
-                f"Das Passwort hat {len(value)} Zeichen; nötig sind mindestens"
-                f" {limits.PASSWORD_MIN_LENGTH}."
-            )
-        if len(value) > limits.PASSWORD_MAX_LENGTH:
-            raise ValidationError(f"Höchstens {limits.PASSWORD_MAX_LENGTH} Zeichen.")
-        if value.casefold() == self.email.casefold():
-            raise ValidationError("Das Passwort darf nicht Ihre E-Mail-Adresse sein.")
         probe = User(email=self.email, display_name=str(self.data.get("display_name", "")))
-        try:
-            validate_password(value, user=probe)
-        except ValidationError as error:
-            if any(item.code == "password_too_common" for item in error.error_list):
-                raise ValidationError(BREACHED) from error
-            raise
-        return value
+        return check_new_password(str(self.cleaned_data["password"]), probe)
+
+
+def check_new_password(value: str, probe: User) -> str:
+    """Rules of 03 D.2 Nr. 4 for every new password (setup, reset, change): length in code
+    points, not the address, then the validators of AUTH_PASSWORD_VALIDATORS."""
+    if len(value) < limits.PASSWORD_MIN_LENGTH:
+        raise ValidationError(
+            f"Das Passwort hat {len(value)} Zeichen; nötig sind mindestens"
+            f" {limits.PASSWORD_MIN_LENGTH}."
+        )
+    if len(value) > limits.PASSWORD_MAX_LENGTH:
+        raise ValidationError(f"Höchstens {limits.PASSWORD_MAX_LENGTH} Zeichen.")
+    if value.casefold() == probe.email.casefold():
+        raise ValidationError("Das Passwort darf nicht Ihre E-Mail-Adresse sein.")
+    try:
+        validate_password(value, user=probe)
+    except ValidationError as error:
+        if any(item.code == "password_too_common" for item in error.error_list):
+            raise ValidationError(BREACHED) from error
+        raise
+    return value
+
+
+class PasswordResetRequestForm(forms.Form):
+    """03 D.5 Nr. 1: only the address; the answer is the same for every address."""
+
+    use_required_attribute = False
+    email = forms.CharField(
+        label="E-Mail-Adresse",
+        required=False,
+        widget=forms.EmailInput(attrs={"autofocus": True, "autocomplete": "username"}),
+    )
+
+
+class NewPasswordForm(forms.Form):
+    """03 D.5 Nr. 5: the password field of D.2 with the same rules."""
+
+    use_required_attribute = False
+    password = forms.CharField(
+        label="Neues Passwort",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autofocus": True, "autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args: Any, probe: User, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.probe = probe
+
+    def clean_password(self) -> str:
+        return check_new_password(str(self.cleaned_data["password"]), self.probe)

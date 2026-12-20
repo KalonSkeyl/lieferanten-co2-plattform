@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 import uuid
 from datetime import datetime
 from typing import Final
@@ -16,7 +17,14 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from co2platform.accounts.forms import InviteForm, LoginForm, OrganizationForm, SetupForm
+from co2platform.accounts.forms import (
+    InviteForm,
+    LoginForm,
+    NewPasswordForm,
+    OrganizationForm,
+    PasswordResetRequestForm,
+    SetupForm,
+)
 from co2platform.accounts.middleware import actor_for_user, mark_login
 from co2platform.accounts.models import User
 from co2platform.accounts.policy import authorize
@@ -25,14 +33,25 @@ from co2platform.accounts.selectors import (
     invite_target,
     list_organizations,
     organization_name,
+    reset_target,
 )
 from co2platform.accounts.services import (
+    ResetGrant,
     create_supplier_org,
     invite_supplier_user,
     open_invitation_id,
+    open_reset_link,
     redeem_invitation,
+    request_password_reset,
+    reset_password,
 )
-from co2platform.accounts.throttle import client_source, forget_login, login_refused_until
+from co2platform.accounts.throttle import (
+    client_source,
+    forget_login,
+    login_refused_until,
+    reset_mail_allowed,
+    reset_request_refused_until,
+)
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
@@ -99,6 +118,7 @@ def login_view(request: HttpRequest) -> HttpResponse:
             forget_login(email, source)
             login(request, user)
             mark_login(request)
+            request.session.pop(SESSION_RESET, None)
             return redirect_after_post(
                 request, safe_next(request) or home_url(actor_for_user(user))
             )
@@ -255,6 +275,108 @@ def invitation_setup(request: HttpRequest) -> HttpResponse:
         "accounts/invitation_setup.html",
         {"form": form, "info": info, "password_min": limits.PASSWORD_MIN_LENGTH},
         fragment="accounts/_setup_fields.html",
+        status=status,
+    )
+    return _no_referrer(page)
+
+
+RESET_REQUESTED: Final = (
+    "Wenn es zu dieser Adresse einen aktiven Zugang gibt, ist ein Link zum Zurücksetzen"
+    " unterwegs. Er ist 60 Minuten gültig. Kommt die E-Mail nicht innerhalb einiger Minuten an,"
+    " prüfen Sie den Spam-Ordner und fordern Sie den Link erneut an."
+)
+RESET_DONE: Final = "Ihr Passwort wurde geändert. Melden Sie sich mit dem neuen Passwort an."
+SESSION_RESET: Final = "co2p_password_reset"
+
+
+def _invalid_reset_link(request: HttpRequest) -> HttpResponse:
+    page = render_page(request, "accounts/password_reset_invalid.html", {}, status=404)
+    return _no_referrer(replace_whole_page(request, page))
+
+
+@own_transactions
+@require_http_methods(["GET", "POST"])
+def password_reset_request(request: HttpRequest) -> HttpResponse:
+    """03 D.5 Nr. 1-4: one answer for every address; the counters run before the lookup."""
+    if current_actor.get() is not None:
+        return _log_out_first(request)
+    form = PasswordResetRequestForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST":
+        now = timezone.now()
+        until = reset_request_refused_until(client_source(request), now)
+        if until is not None:
+            return throttled(request, until, now)
+        email = request.POST.get("email", "")
+        request_password_reset(email, send_mail=reset_mail_allowed(email, now))
+        return render_page(
+            request,
+            "accounts/password_reset_sent.html",
+            {"text": RESET_REQUESTED},
+            fragment="accounts/_password_reset_sent.html",
+        )
+    return render_page(
+        request,
+        "accounts/password_reset_request.html",
+        {"form": form},
+        fragment="accounts/_password_reset_request_fields.html",
+    )
+
+
+@require_GET
+def password_reset_open(request: HttpRequest, uidb64: str, token: str) -> HttpResponse:
+    """The token leaves the address bar at once; the session keeps user, fingerprint, end."""
+    if current_actor.get() is not None:
+        return _log_out_first(request)
+    grant = open_reset_link(uidb64, token)
+    if grant is None:
+        return _invalid_reset_link(request)
+    request.session[SESSION_RESET] = {
+        "user_id": str(grant.user_id),
+        "fingerprint": grant.fingerprint,
+        "until": grant.until,
+    }
+    return _no_referrer(HttpResponseRedirect(reverse("accounts:password-reset-set")))
+
+
+def _reset_grant(request: HttpRequest) -> ResetGrant | None:
+    raw = request.session.get(SESSION_RESET)
+    if not isinstance(raw, dict):
+        return None
+    until, user_id, fingerprint = raw.get("until"), raw.get("user_id"), raw.get("fingerprint")
+    if not isinstance(until, int) or until < time.time() or not isinstance(fingerprint, str):
+        return None
+    try:
+        return ResetGrant(user_id=uuid.UUID(str(user_id)), fingerprint=fingerprint, until=until)
+    except ValueError:
+        return None
+
+
+@require_http_methods(["GET", "POST"])
+def password_reset_set(request: HttpRequest) -> HttpResponse:
+    if current_actor.get() is not None:
+        return _log_out_first(request)
+    grant = _reset_grant(request)
+    target = None if grant is None else reset_target(grant.user_id, grant.fingerprint)
+    if grant is None or target is None:
+        return _invalid_reset_link(request)
+    probe = User(email=target.email, display_name=target.display_name)
+    posted = request.POST if request.method == "POST" else None
+    form = NewPasswordForm(posted, probe=probe)
+    status = 200
+    if request.method == "POST":
+        if not form.is_valid():
+            status = 422
+        elif reset_password(grant, form.cleaned_data["password"]):
+            del request.session[SESSION_RESET]
+            messages.success(request, RESET_DONE)
+            return _no_referrer(redirect_after_post(request, settings.LOGIN_URL))
+        else:
+            return _invalid_reset_link(request)
+    page = render_page(
+        request,
+        "accounts/password_reset_set.html",
+        {"form": form, "password_min": limits.PASSWORD_MIN_LENGTH},
+        fragment="accounts/_password_reset_set_fields.html",
         status=status,
     )
     return _no_referrer(page)

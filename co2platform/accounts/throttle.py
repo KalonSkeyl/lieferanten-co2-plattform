@@ -22,6 +22,8 @@ from co2platform.platform.db_context import short_transaction
 class Kind(StrEnum):
     LOGIN_ACCOUNT_SOURCE = "login_account_source"
     LOGIN_SOURCE = "login_source"
+    MAIL_ADDRESS = "mail_address"
+    REQUEST_SOURCE = "request_source"
 
 
 def client_source(request: HttpRequest) -> str:
@@ -75,6 +77,23 @@ def forget_login(email: str, source: str) -> None:
     digest = key_hash(Kind.LOGIN_ACCOUNT_SOURCE, normalize_email(email), source)
     with short_transaction():
         Throttle.objects.filter(kind=Kind.LOGIN_ACCOUNT_SOURCE.value, key_hash=digest).delete()
+
+
+def reset_request_refused_until(source: str, now: datetime) -> datetime | None:
+    """REQUESTS_PER_SOURCE per window; above it 429 without a user lookup and without a mail."""
+    digest = key_hash(Kind.REQUEST_SOURCE, source)
+    if counters.hit(Kind.REQUEST_SOURCE.value, digest, window_start(now), now) > (
+        limits.REQUESTS_PER_SOURCE
+    ):
+        return window_end(now)
+    return None
+
+
+def reset_mail_allowed(email: str, now: datetime) -> bool:
+    """MAILS_PER_ADDRESS per window; above it the same answer without a mail, never 429."""
+    digest = key_hash(Kind.MAIL_ADDRESS, normalize_email(email))
+    count = counters.hit(Kind.MAIL_ADDRESS.value, digest, window_start(now), now)
+    return count <= limits.MAILS_PER_ADDRESS
 
 
 def normalize_email(value: str) -> str:

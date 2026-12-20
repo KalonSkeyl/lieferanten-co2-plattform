@@ -1,4 +1,4 @@
-"""Account services of 06 7.2 and 13.8: organizations, invitations, bootstrap.
+"""Account services of 06 7.2 and 13.8: organizations, invitations, bootstrap, passwords.
 
 Every service authorizes through the matrix, works inside acting_as, writes the audit row in the
 same transaction and sends mail only after the commit. A token exists only inside the mail built
@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,19 +19,29 @@ from typing import Final
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, models, transaction
 from django.db.models import ExpressionWrapper, Value
 from django.db.models.functions import Now
 from django.template.loader import render_to_string
+from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import base36_to_int, urlsafe_base64_decode, urlsafe_base64_encode
 
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
-from co2platform.accounts.selectors import known_supplier_admins, open_invitations
+from co2platform.accounts.selectors import (
+    known_supplier_admins,
+    open_invitations,
+    operator_company_name,
+    password_fingerprint,
+)
 from co2platform.audit import api as audit
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
+from co2platform.platform.db_context import short_transaction
 from co2platform.platform.db_roles import APP_ALIAS
 from co2platform.platform.errors import Conflict, NotFound, ValidationFailed
 from co2platform.platform.locks import lock_rows
@@ -389,3 +400,121 @@ def _revoke_operator_invitations(
         status="revoked", revoke_reason="first_admin_active"
     )
     return revoked
+
+
+@dataclass(frozen=True)
+class ResetGrant:
+    """What the session keeps after a valid reset link (06 8.6): user, fingerprint of password and
+    last login, and the end of the permission (Unix seconds, never later than the token's end)."""
+
+    user_id: uuid.UUID
+    fingerprint: str
+    until: int
+
+
+def _active_user(user_id: uuid.UUID) -> User | None:
+    return (
+        User.objects.select_related("org")
+        .filter(pk=user_id, status="active", org__status="active")
+        .first()
+    )
+
+
+def reset_link(user: User) -> str:
+    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    return f"{settings.PUBLIC_BASE_URL}/account/password-reset/{uidb64}/{token}/"
+
+
+def _token_age_seconds(token: str) -> int:
+    """Seconds since Django minted the token: its public part is the time in base 36 (seconds
+    since 2001-01-01), compared with the clock of the generator itself (K79-03)."""
+    generator = default_token_generator
+    issued = base36_to_int(token.split("-", 1)[0])
+    return int(generator._num_seconds(generator._now())) - issued
+
+
+def request_password_reset(email: str, *, send_mail: bool) -> None:
+    """03 D.5 Nr. 3: a mail 6.2 only to an active user of an active organization and only while
+    the address counter allows it; the same lookup for every address, no answer differs."""
+    address = email.strip().lower()
+    with short_transaction():
+        user = (
+            User.objects.select_related("org")
+            .filter(email=address, status="active", org__status="active")
+            .first()
+        )
+        if user is None or not send_mail:
+            return
+        company = operator_company_name()
+        body = render_to_string(
+            "accounts/mail/password_reset.txt",
+            {
+                "link": reset_link(user),
+                "validity_minutes": int(limits.PASSWORD_RESET_TIMEOUT.total_seconds() // 60),
+            },
+        )
+        subject = f"[{company}] Passwort zurücksetzen"
+        send_after_commit([OutgoingMail(to=user.email, subject=subject, body=body)])
+
+
+def open_reset_link(uidb64: str, token: str) -> ResetGrant | None:
+    """GET of the reset link (06 8.6): Django's token check for an active user; None for every
+    other case alike."""
+    try:
+        user_id = uuid.UUID(force_str(urlsafe_base64_decode(uidb64)))
+    except ValueError:
+        return None
+    user = _active_user(user_id)
+    if user is None or not default_token_generator.check_token(user, token):
+        return None
+    left = limits.PASSWORD_RESET_TIMEOUT.total_seconds() - max(0, _token_age_seconds(token))
+    return ResetGrant(
+        user_id=user.pk,
+        fingerprint=password_fingerprint(user.password, user.last_login),
+        until=int(time.time() + left),
+    )
+
+
+def reset_password(grant: ResetGrant, password: str) -> bool:
+    """POST of the set page: writes only if the hash is still the one of the check; False means
+    the link is used up (06 8.6). Audit AU-61 with reason reset, then mail 6.5."""
+    with transaction.atomic(using=APP_ALIAS):
+        user = _active_user(grant.user_id)
+        if (
+            user is None
+            or password_fingerprint(user.password, user.last_login) != grant.fingerprint
+        ):
+            return False
+        written = User.objects.filter(pk=user.pk, password=user.password, status="active").update(
+            password=make_password(password)
+        )
+        if written != 1:
+            return False
+        _password_changed(user, reason="reset")
+    return True
+
+
+def _password_changed(user: User, *, reason: str) -> None:
+    """AU-61 in the context of the user's organization and mail 6.5 after the commit."""
+    actor = Actor(
+        user_id=user.pk, org_id=user.org_id, org_kind=OrgKind(user.org.kind), role=Role(user.role)
+    )
+    supplier_org_id = user.org_id if actor.org_kind is OrgKind.SUPPLIER else None
+    with acting_as(actor):
+        audit.record(
+            action="user.password_changed",
+            object_type="user",
+            object_id=user.pk,
+            actor_user_id=user.pk,
+            actor_org_id=user.org_id,
+            supplier_org_id=supplier_org_id,
+            new={"reason": reason},
+        )
+    company = operator_company_name()
+    body = render_to_string(
+        "accounts/mail/password_changed.txt",
+        {"changed_at": timezone.now(), "company_name": company},
+    )
+    subject = f"[{company}] Ihr Passwort wurde geändert"
+    send_after_commit([OutgoingMail(to=user.email, subject=subject, body=body)])

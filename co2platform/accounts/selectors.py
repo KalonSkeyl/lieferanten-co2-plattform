@@ -3,8 +3,10 @@ redemption pages have no actor yet and read only account tables, which have no R
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Now
@@ -111,15 +113,50 @@ def invitation_for_setup(raw_id: object) -> SetupInfo | None:
     invitation = open_invitations().select_related("org", "user").filter(pk=invitation_id).first()
     if invitation is None or invitation.user is None:
         return None
-    company = (
-        Organization.objects.filter(kind=OrgKind.OPERATOR.value)
-        .values_list("name", flat=True)
-        .first()
-    )
     return SetupInfo(
         invitation_id=invitation.pk,
         email=invitation.user.email,
         org_name=invitation.org.name,
         org_kind=OrgKind(invitation.org.kind),
-        company_name=str(company or ""),
+        company_name=operator_company_name(),
     )
+
+
+def operator_company_name() -> str:
+    """{company_name} of 03 6.0: the name of the operator organization until the configuration
+    of PR-A exists (P06, Plan P05 D2); reads only the account table."""
+    name = (
+        Organization.objects.filter(kind=OrgKind.OPERATOR.value)
+        .values_list("name", flat=True)
+        .first()
+    )
+    return str(name or "")
+
+
+@dataclass(frozen=True)
+class ResetTarget:
+    """The user of a checked reset link (03 D.5 Nr. 5); no token, no hash."""
+
+    user_id: uuid.UUID
+    email: str
+    display_name: str
+
+
+def reset_target(user_id: uuid.UUID, fingerprint: str) -> ResetTarget | None:
+    """The active user of an active organization whose password is still the one of the check;
+    None looks like a bad link (06 8.6)."""
+    user = (
+        User.objects.filter(pk=user_id, status="active", org__status="active")
+        .only("pk", "email", "display_name", "password", "last_login")
+        .first()
+    )
+    if user is None or password_fingerprint(user.password, user.last_login) != fingerprint:
+        return None
+    return ResetTarget(user_id=user.pk, email=user.email, display_name=user.display_name)
+
+
+def password_fingerprint(encoded: str, last_login: datetime | None) -> str:
+    """SHA-256 of the stored password hash and the last login: what the session keeps instead of
+    the token. A new password or a login in between changes it, as it does Django's token."""
+    stamp = "" if last_login is None else last_login.isoformat()
+    return hashlib.sha256(f"{encoded}\n{stamp}".encode()).hexdigest()

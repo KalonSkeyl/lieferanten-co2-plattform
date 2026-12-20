@@ -59,6 +59,24 @@ def test_the_filter_masks_the_invitation_token_in_message_and_args() -> None:
     assert plain.getMessage() == "Gone: /account/invitations/[redacted]/"
 
 
+def test_the_filter_masks_both_segments_of_a_reset_link() -> None:
+    record = _record(
+        "django.server",
+        '"%s" %s %s',
+        "GET /account/password-reset/MDE5/c1z3k4-0a1b/ HTTP/1.1",
+        "503",
+        "9",
+    )
+    SecretPathFilter().filter(record)
+    assert "MDE5" not in record.getMessage()
+    assert "c1z3k4-0a1b" not in record.getMessage()
+    assert "/account/password-reset/[redacted]/ HTTP/1.1" in record.getMessage()
+    for kept in ("/account/password-reset/set/", "/account/password-reset/"):
+        plain = _record("django.request", f"Not Found: {kept}")
+        SecretPathFilter().filter(plain)
+        assert plain.getMessage() == f"Not Found: {kept}"
+
+
 def test_the_filter_changes_nothing_else() -> None:
     record = _record("django.request", "%s: %s", "Service Unavailable", "/operator/organizations/")
     SecretPathFilter().filter(record)
