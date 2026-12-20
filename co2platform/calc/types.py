@@ -115,9 +115,13 @@ class Part:
     material: str | None = None
     supplier_id: str | None = None
     bom_id: str | None = None
-    has_bom: bool = False
     unit_history: tuple[tuple[datetime, str], ...] = ()
     customer_supplied_parts: tuple[str, ...] = ()
+
+    @property
+    def has_bom(self) -> bool:
+        """Owner of a BOM (05 2.4); a purchased one gets W_PURCHASED_WITH_BOM (05 10.1)."""
+        return self.bom_id is not None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -149,7 +153,7 @@ class FactorVersion:
     value: Decimal
     unit: str
     region: str
-    reference_year: int
+    reference_year: int | None  # factor_year of 05 2.9; None = unknown, temporal 5
     technological: int
     gwp: GwpBasis
     valid_from: date
@@ -502,6 +506,8 @@ class SupplierRank:
     share: Decimal
     cum: Decimal
     data_status: str
+    parts_total: int
+    parts_supplier_data: int
     value_covered: Decimal
 
 
@@ -524,6 +530,8 @@ class Scope3Result:
     pds: Decimal | None
     pds_sites: Decimal | None
     dqr: tuple[Decimal, Decimal, Decimal] | None
+    ipcc_bases: tuple[GwpBasis, ...]
+    gwp_unknown_share: Decimal | None
     warning_counts: tuple[tuple[Code, int], ...]
     input_lines_total: int
     input_lines_prefill_unchanged: int

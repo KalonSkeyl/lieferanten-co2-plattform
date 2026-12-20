@@ -9,7 +9,14 @@ from decimal import Decimal, localcontext
 from co2platform.calc.codes import Code
 from co2platform.calc.engine import master_failure
 from co2platform.calc.formulas import Context, context, position
-from co2platform.calc.indicators import dqr_mean, mean, secondary_sources, share, weighted
+from co2platform.calc.indicators import (
+    dqr_mean,
+    gwp_figures,
+    mean,
+    secondary_sources,
+    share,
+    weighted,
+)
 from co2platform.calc.indicators import input_lines as count_lines
 from co2platform.calc.numbers import (
     CALC_CONTEXT,
@@ -119,6 +126,7 @@ def _result(
     known = [y for y in years if y is not None]
     older = part_sum(lambda p, c: (y := _component_year(p, c)) is None or y < params.run_year)
     items = [weighted(c) for _, c in comps]
+    bases, _, unknown_share = gwp_figures(items, emissions)
     warnings: dict[Code, int] = {}
     for _, p in rows:
         for code in p.codes:
@@ -157,6 +165,8 @@ def _result(
         pds=mean(items, lambda w: w.pds) if positive else None,
         pds_sites=mean(items, lambda w: w.pds_sites) if positive else None,
         dqr=dqr_mean(items) if positive else None,
+        ipcc_bases=bases,
+        gwp_unknown_share=unknown_share,
         warning_counts=tuple(sorted(warnings.items())),
         input_lines_total=lines_total,
         input_lines_prefill_unchanged=lines_prefill,
@@ -207,6 +217,8 @@ def _suppliers(
                 share=percent(v, value_total),
                 cum=percent(cum, value_total),
                 data_status=status,
+                parts_total=len(own),
+                parts_supplier_data=len(with_data),
                 value_covered=percent(covered, v),
             )
         )

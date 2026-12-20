@@ -94,6 +94,22 @@ def dqr_mean(items: list[Weighted]) -> tuple[Decimal, Decimal, Decimal] | None:
     return None if t is None or g is None or r is None else (t, g, r)
 
 
+def _ar_number(basis: GwpBasis) -> int:
+    return int(basis.value[2:])
+
+
+def gwp_figures(
+    items: list[Weighted], total: Decimal
+) -> tuple[tuple[GwpBasis, ...], Decimal, Decimal | None]:
+    """05 8.8: ipcc_bases of components with E_i > 0, gwp_unknown_E, DIV_1 share of `total`."""
+    unknown = exact_sum([w.emissions for w in items if w.gwp is GwpBasis.UNKNOWN])
+    bases = sorted(
+        {w.gwp for w in items if w.emissions > 0 and w.gwp is not GwpBasis.UNKNOWN}, key=_ar_number
+    )
+    part = div(HUNDRED * unknown, total, GWP_SHARE_SCALE) if total > 0 else None
+    return tuple(bases), unknown, part
+
+
 def secondary_sources(
     calc: list[Position], adds: Iterable[AdditionalResult]
 ) -> tuple[tuple[str, str], ...]:
@@ -139,10 +155,6 @@ class _Group:
 
 def _group_order(item: tuple[str, _Group]) -> tuple[Decimal, tuple[int, tuple[int, ...], str]]:
     return (-item[1].emissions, item[1].order)
-
-
-def _ar_number(basis: GwpBasis) -> int:
-    return int(basis.value[2:])
 
 
 def hotspots(
@@ -254,7 +266,7 @@ def indicators(
         lambda c: c.kind in {ComponentType.MATERIAL, ComponentType.COMPONENT} and not c.fallback,
     )
     positive = pcf > 0
-    unknown = exact_sum([w.emissions for w in items if w.gwp is GwpBasis.UNKNOWN])
+    bases, unknown, unknown_share = gwp_figures(items, pcf)
     exempted = [
         quantize(p.emissions * p.supplier_exempted_percent / HUNDRED, EMISSION_SCALE)
         for p in calc
@@ -289,9 +301,6 @@ def indicators(
         undefined.append(Code.K_COMPARE_ZERO)
     if mass_den == 0:
         undefined.append(Code.K_COVERAGE_NO_MASS)
-    bases = sorted(
-        {w.gwp for w in items if w.emissions > 0 and w.gwp is not GwpBasis.UNKNOWN}, key=_ar_number
-    )
     return Indicators(
         pcf=pcf,
         label=label,
@@ -319,8 +328,8 @@ def indicators(
         if positive
         else None,
         gwp_unknown_emissions=unknown,
-        gwp_unknown_share=div(HUNDRED * unknown, pcf, GWP_SHARE_SCALE) if positive else None,
-        ipcc_bases=tuple(bases),
+        gwp_unknown_share=unknown_share,
+        ipcc_bases=bases,
         supplier_exempted_emissions=exempted_e,
         supplier_exempted_share=share(exempted_e, pcf)
         if exempted_e is not None and positive

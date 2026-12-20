@@ -54,7 +54,8 @@ def test_e_invariants(name: str) -> None:
         assert sum((c.emissions for c in p.components if c.kind in SITE_TYPES), ZERO) == (
             p.site_emissions
         )
-    for dim in (ind.hotspots.position, ind.hotspots.part, ind.hotspots.material):
+    hot = ind.hotspots
+    for dim in (hot.position, hot.part, hot.supplier, hot.material):
         assert sum((g.emissions for g in dim), ZERO) == ind.pcf  # I-3
         assert sum((g.emissions for g in shown_hotspots(dim, ind.pcf, 2)), ZERO) == ind.pcf
     shares = [

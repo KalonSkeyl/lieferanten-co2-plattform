@@ -14,6 +14,7 @@ from co2platform.calc.indicators import shown_hotspots
 from co2platform.calc.types import AdditionalKind, Indicators, ProductResult, RunFailure, Status
 from tests.calc.builders import (
     DS0001,
+    FACTORS,
     LS,
     MT,
     PARTS4,
@@ -293,10 +294,13 @@ def test_bom_results_reach_the_product_result() -> None:
     big = bom("PG-4711", "1", (10, "T-ROHLING-ST", "1000001", "H87"))
     invalid = outcome(r12(boms=(big,)))  # 05 11.7: quantity <= 1 000 000
     assert isinstance(invalid, RunFailure) and invalid.code is Code.RUN_INVALID_INPUT
-    granulate = replace(PARTS4[-1], has_bom=True)
+    # R4-06: a purchased part that owns a BOM is marked by its bom_id alone
+    granulate = replace(PARTS4[-1], bom_id="BG-GRANULAT")
     data = replace(DATA4, parts=(*PARTS4[:-1], granulate))
     result = run(product("P-200", (ROOT4, MT, LS), data))
     assert Code.W_PURCHASED_WITH_BOM in result.positions[5].codes  # 05 10.1
+    plain = run(product("P-200", (ROOT4, MT, LS), DATA4))
+    assert Code.W_PURCHASED_WITH_BOM not in plain.positions[5].codes  # 05 10.1: no BOM, no code
 
 
 def test_run_failures() -> None:
@@ -314,3 +318,21 @@ def test_secondary_sources_and_label() -> None:
     assert ind.secondary_sources == (Z_OWN.source, ("Referenz-Faktorsatz Exposé", "1"))
     _, r4_ind = figures("R4")
     assert r4_ind.dqr_unrated_share == D("2.9575")  # 05 14 R4: 0.5 / 16.90625 (DS-0201)
+
+
+def test_factor_without_factor_year_is_temporal_5() -> None:
+    steel = FACTORS["F-REF-STEEL"]
+    unknown = replace(steel, versions=(replace(steel.versions[0], reference_year=None),))
+    result = run(r12(factors=tuple(unknown if f is steel else f for f in FACTORS.values())))
+    dqr = result.positions[0].components[0].dqr
+    # 05 14 R1 (Z. 1272): AVERAGE steel_unalloyed (3, 4, 1); 05 2.9 (Z. 241): factor_year
+    # missing = unknown, temporal 5
+    assert (dqr.technological, dqr.geographical, dqr.temporal) == (3, 4, 5)
+
+
+def test_r10s_fixed_source_of_site_values() -> None:
+    _, ind = figures("R10-S")
+    # 05 14 R10-S item 2 (Z. 2682), 05 8.2 (d): site values without grid_factor_source and an
+    # S2_LOCATION component with E_i > 0 give the fixed entry with the data year as version
+    fixed = ("Supplier-reported site values (grid factor source not reported)", "2025")
+    assert fixed in ind.secondary_sources
