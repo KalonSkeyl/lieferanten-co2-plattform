@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import pytest
-from django.db import transaction
+from django.db import connections, transaction
 from django.db.transaction import TransactionManagementError
 
 from co2platform.platform.access import acting_as, current_actor
 from co2platform.platform.db_context import set_db_context
+from co2platform.platform.db_roles import APP_ALIAS
 from tests.probe.helpers import Tenants, add_record
 from tests.probe.models import ProbeRecord
 
@@ -21,6 +22,18 @@ def test_context_ends_with_its_transaction(tenants: Tenants) -> None:
     assert ProbeRecord.objects.count() == 0
     with transaction.atomic():
         set_db_context(None)
+        assert ProbeRecord.objects.count() == 0
+
+
+def test_acting_as_inside_an_open_transaction_leaves_no_context(tenants: Tenants) -> None:
+    add_record(tenants.actor_a, tenants.org_a, "a")
+    with transaction.atomic():
+        with acting_as(tenants.actor_a):
+            assert ProbeRecord.objects.count() == 1
+        assert current_actor.get() is None
+        with connections[APP_ALIAS].cursor() as cursor:
+            cursor.execute("SELECT current_setting('app.org_id', true)")
+            assert cursor.fetchone() == ("",)
         assert ProbeRecord.objects.count() == 0
 
 

@@ -38,13 +38,22 @@ class Actor:
     org_kind: OrgKind
     role: Role
 
+    def __post_init__(self) -> None:
+        # The policies trust app.org_kind and app.role together: an operator kind with a
+        # supplier role would see every tenant.
+        if not self.role.value.startswith(f"{self.org_kind.value}_"):
+            raise ValueError(f"role {self.role} does not belong to org kind {self.org_kind}")
+
 
 current_actor: ContextVar[Actor | None] = ContextVar("current_actor", default=None)
 
 
 @contextmanager
-def bind_actor(actor: Actor) -> Iterator[Actor]:
-    """Bind the actor to the running transaction; the variable is reset in any case."""
+def _bind_actor(actor: Actor) -> Iterator[Actor]:
+    """Bind the actor to the running transaction; the variable is reset in any case.
+
+    Private: it resets only the variable, not app.*; acting_as sets the outer context again.
+    """
     require_transaction()
     token = current_actor.set(actor)
     try:
@@ -64,6 +73,6 @@ def acting_as(actor: Actor) -> Iterator[Actor]:
     outer = current_actor.get()
     with transaction.atomic(using=APP_ALIAS):
         apply_transaction_limits()
-        with bind_actor(actor):
+        with _bind_actor(actor):
             yield actor
         set_db_context(outer)

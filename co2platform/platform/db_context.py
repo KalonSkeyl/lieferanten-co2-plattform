@@ -29,6 +29,9 @@ def require_transaction() -> None:
 
 
 def _milliseconds(value: dt.timedelta) -> str:
+    """Whole milliseconds; below 1 ms it would round to 0, which PostgreSQL reads as no limit."""
+    if value < dt.timedelta(milliseconds=1):
+        raise ValueError(f"a timeout must be at least 1 ms, got {value}")
     return str(value // dt.timedelta(milliseconds=1))
 
 
