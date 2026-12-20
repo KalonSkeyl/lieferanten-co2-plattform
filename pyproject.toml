@@ -51,6 +51,7 @@ ban-relative-imports = "all"
 [tool.mypy]
 python_version = "3.14"
 strict = true
+plugins = ["mypy_django_plugin.main"]
 exclude = ["/migrations/", "^co2platform/platform/spec/datamodel\\.py$"]
 
 [[tool.mypy.overrides]]
@@ -61,7 +62,12 @@ follow_imports = "skip"
 module = "tests.*"
 disallow_untyped_defs = false
 
+[tool.django-stubs]
+django_settings_module = "co2platform.config.settings"
+
 [tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "co2platform.config.settings"
+django_find_project = false
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "--strict-markers -m 'not e2e'"

@@ -1,0 +1,176 @@
+"""Settings of 06 11.4 (production values read in P01) and the test setup of 06 13.6."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+from pathlib import Path
+
+from django.conf import settings
+from django.core.checks import run_checks
+from psycopg import IsolationLevel
+
+from co2platform.platform.db_roles import (
+    APP_ALIAS,
+    APP_ROLE,
+    OWNER_ALIAS,
+    OWNER_ROLE,
+    TEST_FLUSH_OPTION,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ROLE_SWITCH = re.compile(r"\bSET\s+ROLE\b", re.IGNORECASE)
+ROLE_SWITCH_ALLOWED = {"test_db_guard.py", "test_settings.py"}
+OWNER_ALIAS_USE = re.compile(r"""(connections\[|using=|alias=)\s*(OWNER_ALIAS|["']owner["'])""")
+OWNER_ALIAS_ALLOWED = {
+    "conftest.py",
+    "test_roles_and_rls.py",
+    "test_db_objects.py",
+    "test_settings.py",
+}
+EXPECTED_SILENCED = ["auth.W004", "security.W002", "security.W005", "security.W021"]
+PRODUCTION_PROBE = """
+import json
+from django.conf import settings
+
+print(json.dumps({
+    "APP_ENV": str(settings.APP_ENV),
+    "DEBUG": settings.DEBUG,
+    "ALLOWED_HOSTS": settings.ALLOWED_HOSTS,
+    "SECURE_PROXY_SSL_HEADER": list(settings.SECURE_PROXY_SSL_HEADER),
+    "SECURE_SSL_REDIRECT": settings.SECURE_SSL_REDIRECT,
+    "SECURE_REDIRECT_EXEMPT": settings.SECURE_REDIRECT_EXEMPT,
+    "CSRF_TRUSTED_ORIGINS": settings.CSRF_TRUSTED_ORIGINS,
+    "SESSION_COOKIE_NAME": settings.SESSION_COOKIE_NAME,
+    "CSRF_COOKIE_NAME": settings.CSRF_COOKIE_NAME,
+    "SESSION_COOKIE_SECURE": settings.SESSION_COOKIE_SECURE,
+    "CSRF_COOKIE_SECURE": settings.CSRF_COOKIE_SECURE,
+    "SESSION_COOKIE_HTTPONLY": settings.SESSION_COOKIE_HTTPONLY,
+    "SESSION_COOKIE_SAMESITE": settings.SESSION_COOKIE_SAMESITE,
+    "SECURE_HSTS_SECONDS": settings.SECURE_HSTS_SECONDS,
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS": settings.SECURE_HSTS_INCLUDE_SUBDOMAINS,
+    "SECURE_HSTS_PRELOAD": settings.SECURE_HSTS_PRELOAD,
+    "SILENCED_SYSTEM_CHECKS": settings.SILENCED_SYSTEM_CHECKS,
+    "STATICFILES_BACKEND": settings.STORAGES["staticfiles"]["BACKEND"],
+    "MAILERS_DEFAULT_BACKEND": settings.MAILERS["default"]["BACKEND"],
+    "MAILERS_DEFAULT_TIMEOUT": settings.MAILERS["default"]["OPTIONS"]["timeout"],
+}))
+"""
+EXPECTED_PRODUCTION = {
+    "APP_ENV": "production",
+    "DEBUG": False,
+    "ALLOWED_HOSTS": ["co2.example.test", "127.0.0.1"],
+    "SECURE_PROXY_SSL_HEADER": ["HTTP_X_FORWARDED_PROTO", "https"],
+    "SECURE_SSL_REDIRECT": True,
+    "SECURE_REDIRECT_EXEMPT": ["^healthz/$", "^readyz/$"],
+    "CSRF_TRUSTED_ORIGINS": ["https://co2.example.test"],
+    "SESSION_COOKIE_NAME": "__Host-sessionid",
+    "CSRF_COOKIE_NAME": "__Host-csrftoken",
+    "SESSION_COOKIE_SECURE": True,
+    "CSRF_COOKIE_SECURE": True,
+    "SESSION_COOKIE_HTTPONLY": True,
+    "SESSION_COOKIE_SAMESITE": "Lax",
+    "SECURE_HSTS_SECONDS": 31536000,
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS": False,
+    "SECURE_HSTS_PRELOAD": False,
+    "SILENCED_SYSTEM_CHECKS": EXPECTED_SILENCED,
+    "STATICFILES_BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
+    "MAILERS_DEFAULT_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+    "MAILERS_DEFAULT_TIMEOUT": 5,
+}
+
+
+def production_env(tmp_path: Path) -> dict[str, str]:
+    key = tmp_path / "django_secret_key"
+    key.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+    password = tmp_path / "db_app_password"
+    password.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+    return {
+        **os.environ,
+        "APP_ENV": "production",
+        "DJANGO_SETTINGS_MODULE": "co2platform.config.settings",
+        "DJANGO_SECRET_KEY_FILE": str(key),
+        "DJANGO_ALLOWED_HOSTS": "co2.example.test",
+        "PUBLIC_BASE_URL": "https://co2.example.test",
+        "DATABASE_ROLE": "app",
+        "DATABASE_APP_PASSWORD_FILE": str(password),
+        "MAIL_HOST": "mail.example.test",
+        "MAIL_PORT": "25",
+    }
+
+
+def run_python(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        [sys.executable, *args], cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False
+    )
+
+
+def test_production_values(tmp_path: Path) -> None:
+    result = run_python(["-c", PRODUCTION_PROBE], production_env(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == EXPECTED_PRODUCTION
+
+
+def test_production_settings_pass_the_deploy_check(tmp_path: Path) -> None:
+    args = ["manage.py", "check", "--deploy", "--fail-level", "WARNING"]
+    result = run_python(args, production_env(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "System check identified no issues" in result.stdout
+
+
+def test_default_alias_is_the_app_role_and_mirrors_owner() -> None:
+    default = settings.DATABASES[APP_ALIAS]
+    assert default["USER"] == APP_ROLE
+    assert default["TEST"]["MIRROR"] == OWNER_ALIAS
+
+
+def test_owner_alias_is_the_owner_role_with_test_flush() -> None:
+    owner = settings.DATABASES[OWNER_ALIAS]
+    assert owner["USER"] == OWNER_ROLE
+    assert owner["OPTIONS"]["options"] == TEST_FLUSH_OPTION
+
+
+def test_both_aliases_read_distinct_passwords_from_files() -> None:
+    app_password = settings.DATABASES[APP_ALIAS]["PASSWORD"]
+    owner_password = settings.DATABASES[OWNER_ALIAS]["PASSWORD"]
+    assert app_password
+    assert owner_password
+    assert app_password != owner_password
+
+
+def test_every_alias_uses_read_committed() -> None:
+    for config in settings.DATABASES.values():
+        assert config["OPTIONS"]["isolation_level"] == IsolationLevel.READ_COMMITTED
+
+
+def test_test_settings_use_locmem_mail_and_testserver() -> None:
+    assert settings.MAILERS["default"]["BACKEND"] == "django.core.mail.backends.locmem.EmailBackend"
+    assert settings.CSRF_TRUSTED_ORIGINS == ["http://testserver"]
+
+
+def test_platform_checks_pass_with_the_test_settings() -> None:
+    assert [message.id for message in run_checks() if str(message.id).startswith("co2p.")] == []
+
+
+def test_no_test_switches_the_role() -> None:
+    offenders = [
+        str(path.relative_to(REPO_ROOT))
+        for path in (REPO_ROOT / "tests").rglob("*.py")
+        if path.name not in ROLE_SWITCH_ALLOWED
+        and ROLE_SWITCH.search(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+def test_only_role_and_db_object_tests_use_the_owner_alias() -> None:
+    offenders = [
+        str(path.relative_to(REPO_ROOT))
+        for path in (REPO_ROOT / "tests").rglob("*.py")
+        if path.name not in OWNER_ALIAS_ALLOWED
+        and OWNER_ALIAS_USE.search(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
