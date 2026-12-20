@@ -11,6 +11,10 @@ operator_member = []
 title = "Lieferanten-Organisation anlegen"
 operator_admin = []
 
+[rows.RZ-06]
+title = "Lieferanten-Organisation deaktivieren oder reaktivieren"
+operator_admin = ["FROM"]
+
 [rows.RZ-09]
 title = "Betreiber-Nutzer auflisten"
 operator_admin = ["FLD"]

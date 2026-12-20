@@ -8,7 +8,6 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
-from co2platform.accounts.labels import LOCK_REASON_LABELS
 from co2platform.accounts.models import Organization, User
 from co2platform.platform import limits
 
@@ -170,16 +169,16 @@ class ChangePasswordForm(NewPasswordForm):
 
 
 class StatusChangeForm(forms.Form):
-    """Confirmation of 03 M.1: the status the page showed (GR-06 Stufe S) and, for locking, the
-    reason from the list of FL-01 (no free text, 02 PF-08)."""
+    """Confirmation of 03 M.1 and M.2: the status the page showed (GR-06 Stufe S) and, for locking
+    and deactivating, the reason from the fixed list (FL-01, F02-06; no free text, 02 PF-08)."""
 
     use_required_attribute = False
     seen_status = forms.CharField(required=False, widget=forms.HiddenInput)
 
-    def __init__(self, *args: Any, with_reason: bool, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, reasons: dict[str, str] | None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        if with_reason:
-            choices = [("", "Bitte wählen"), *LOCK_REASON_LABELS.items()]
+        if reasons is not None:
+            choices = [("", "Bitte wählen"), *reasons.items()]
             self.fields["reason"] = forms.CharField(
                 label="Grund", required=False, widget=forms.Select(choices=choices)
             )

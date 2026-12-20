@@ -33,6 +33,11 @@ urlpatterns: list[URLPattern] = [
         name="organization-users",
     ),
     path(
+        "operator/organizations/<uuid:org_id>/<str:action>/",
+        views.org_status_change,
+        name="organization-status",
+    ),
+    path(
         "operator/users/<uuid:user_id>/<str:action>/",
         views.user_status_change,
         name="operator-user-status",

@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from co2platform.accounts.administration import change_user_status
+from co2platform.accounts.administration import change_org_status, change_user_status
 from co2platform.accounts.forms import (
     ChangePasswordForm,
     InviteForm,
@@ -29,7 +29,12 @@ from co2platform.accounts.forms import (
     StatusChangeForm,
     password_probe,
 )
-from co2platform.accounts.labels import USER_STATUS_LABELS
+from co2platform.accounts.labels import (
+    DEACTIVATION_REASON_LABELS,
+    LOCK_REASON_LABELS,
+    ORG_STATUS_LABELS,
+    USER_STATUS_LABELS,
+)
 from co2platform.accounts.middleware import actor_for_user, mark_login
 from co2platform.accounts.models import User
 from co2platform.accounts.policy import authorize
@@ -38,6 +43,7 @@ from co2platform.accounts.selectors import (
     invite_target,
     list_organizations,
     list_users,
+    org_status_target,
     organization_name,
     reset_target,
     status_change_target,
@@ -61,7 +67,13 @@ from co2platform.accounts.throttle import (
     reset_mail_allowed,
     reset_request_refused_until,
 )
-from co2platform.accounts.user_actions import ACTION_LABELS, UserAction, is_self
+from co2platform.accounts.user_actions import (
+    ACTION_LABELS,
+    ORG_ACTION_LABELS,
+    OrgAction,
+    UserAction,
+    is_self,
+)
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
@@ -473,9 +485,9 @@ def user_status_change(request: HttpRequest, user_id: uuid.UUID, action: str) ->
     actor = require_actor()
     kind = UserAction.parse(action)
     target = status_change_target(actor, user_id, kind)
-    with_reason = kind is UserAction.LOCK
+    reasons = LOCK_REASON_LABELS if kind is UserAction.LOCK else None
     posted = request.POST if request.method == "POST" else None
-    form = StatusChangeForm(posted, with_reason=with_reason, initial={"seen_status": target.status})
+    form = StatusChangeForm(posted, reasons=reasons, initial={"seen_status": target.status})
     status = 200
     if request.method == "POST":
         try:
@@ -516,5 +528,51 @@ def user_status_change(request: HttpRequest, user_id: uuid.UUID, action: str) ->
         "accounts/user_status.html",
         context,
         fragment="accounts/_user_status_fields.html",
+        status=status,
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def org_status_change(request: HttpRequest, org_id: uuid.UUID, action: str) -> HttpResponse:
+    """03 M.2: confirmation with the reason list, then deactivate or reactivate (RZ-06)."""
+    actor = require_actor()
+    kind = OrgAction.parse(action)
+    target = org_status_target(actor, org_id, kind)
+    reasons = DEACTIVATION_REASON_LABELS if kind is OrgAction.DEACTIVATE else None
+    posted = request.POST if request.method == "POST" else None
+    form = StatusChangeForm(posted, reasons=reasons, initial={"seen_status": target.status})
+    status = 200
+    if request.method == "POST":
+        try:
+            result = change_org_status(
+                actor,
+                org_id,
+                kind,
+                seen_status=request.POST.get("seen_status", ""),
+                reason=request.POST.get("reason", ""),
+            )
+        except ValidationFailed as error:
+            add_violations(form, error)
+            status = error.status
+        except Conflict as error:
+            form.add_error(None, error.text)
+            status = error.status
+        else:
+            done = f"{result.name}: {ORG_STATUS_LABELS[result.status]}."
+            if result.revoked_invitations:
+                done += f" {result.revoked_invitations} offene Einladungen widerrufen."
+            messages.success(request, done)
+            return redirect_after_post(request, reverse("accounts:organization-list"))
+    context = {
+        "form": form,
+        "target": target,
+        "action": kind.value,
+        "label": ORG_ACTION_LABELS[kind],
+    }
+    return render_page(
+        request,
+        "accounts/org_status.html",
+        context,
+        fragment="accounts/_org_status_fields.html",
         status=status,
     )

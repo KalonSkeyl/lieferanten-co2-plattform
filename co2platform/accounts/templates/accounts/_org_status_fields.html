@@ -1,0 +1,11 @@
+{% if fragment %}<title>{% if form.errors %}Fehler: {% endif %}{{ label }} – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+{{ form.seen_status }}
+<p>Status jetzt: {{ target.status_label }}.</p>
+{% if action == "deactivate" %}<p>Die Nutzer von {{ target.name }} können sich danach nicht mehr anmelden; ihr Status bleibt. Anfragen, Entwürfe und Versionen bleiben unverändert.</p>{% endif %}
+{% if target.open_invitations %}<p>Dabei werden {{ target.open_invitations }} offene Einladungen widerrufen.</p>{% endif %}
+{% if form.reason %}<label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
+{{ form.reason }}{% endif %}
+<button type="submit" id="org-status-submit">{{ label }}</button>
+<p><a href="{% url 'accounts:organization-list' %}">Zurück zur Lieferantenliste</a></p>

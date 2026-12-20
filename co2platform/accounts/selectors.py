@@ -15,6 +15,7 @@ from django.db.models.functions import Now
 from co2platform.accounts.labels import (
     LOCK_ORIGIN_LABELS,
     LOCK_REASON_LABELS,
+    ORG_STATUS_LABELS,
     ROLE_LABELS,
     USER_STATUS_LABELS,
 )
@@ -23,7 +24,10 @@ from co2platform.accounts.policy import authorize, can, decide
 from co2platform.accounts.user_actions import (
     ACTION_LABELS,
     FROM_STATUS,
+    ORG_ACTION_LABELS,
+    ORG_FROM_STATUS,
     ROWS,
+    OrgAction,
     UserAction,
     is_self,
     operator_lock_binds,
@@ -38,6 +42,7 @@ class OrganizationRow:
     id: uuid.UUID
     name: str
     status: str
+    actions: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,8 +102,19 @@ def list_organizations(actor: Actor) -> OrganizationList:
             .order_by("name", "id")
             .values_list("id", "name", "status")[: limit + 1]
         )
+    may_change = can(actor, "RZ-06")
     rows = tuple(
-        OrganizationRow(id=pk, name=name, status=status) for pk, name, status in found[:limit]
+        OrganizationRow(
+            id=pk,
+            name=name,
+            status=status,
+            actions=tuple(
+                (action.value, ORG_ACTION_LABELS[action])
+                for action in OrgAction
+                if may_change and status in ORG_FROM_STATUS[action]
+            ),
+        )
+        for pk, name, status in found[:limit]
     )
     return OrganizationList(
         rows=rows,
@@ -368,4 +384,30 @@ def status_change_target(actor: Actor, user_id: uuid.UUID, action: UserAction) -
         status=user.status,
         status_label=USER_STATUS_LABELS[user.status],
         issued_open=count,
+    )
+
+
+@dataclass(frozen=True)
+class OrgStatusTarget:
+    org_id: uuid.UUID
+    name: str
+    status: str
+    status_label: str
+    open_invitations: int
+
+
+def org_status_target(actor: Actor, org_id: uuid.UUID, action: OrgAction) -> OrgStatusTarget:
+    """The confirmation page of M.2 with the number of open invitations deactivation revokes."""
+    authorize(actor, "RZ-06")
+    with acting_as(actor):
+        org = Organization.objects.filter(pk=org_id, kind=OrgKind.SUPPLIER.value).first()
+        if org is None:
+            raise NotFound()
+        count = Invitation.objects.filter(org=org, status="open").count()
+    return OrgStatusTarget(
+        org_id=org.pk,
+        name=org.name,
+        status=org.status,
+        status_label=ORG_STATUS_LABELS[org.status],
+        open_invitations=count if action is OrgAction.DEACTIVATE else 0,
     )

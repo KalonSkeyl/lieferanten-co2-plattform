@@ -1,5 +1,5 @@
-"""Administration of 03 PR-M.1: lock, unlock and remove users (02 3.2, RZ-12 to RZ-14,
-RZ-19 to RZ-21; RV-05 to RV-07, RV-12, RV-14).
+"""Administration of 03 PR-M: lock, unlock and remove users (M.1; 02 3.2, RZ-12 to RZ-14,
+RZ-19 to RZ-21; RV-05 to RV-07, RV-12, RV-14); deactivate and reactivate suppliers (M.2; RZ-06).
 
 Each action locks the row of the target's organization first (RV-14), checks the status the
 page showed (GR-06 Stufe S) and the conditions of the cell in the order NSELF, LAST, OWNLOCK
@@ -14,8 +14,14 @@ from dataclasses import dataclass
 from typing import Final
 
 from django.db.models import Q
+from django.db.models.functions import Now
 
-from co2platform.accounts.labels import LOCK_REASON_LABELS, USER_STATUS_LABELS
+from co2platform.accounts.labels import (
+    DEACTIVATION_REASON_LABELS,
+    LOCK_REASON_LABELS,
+    ORG_STATUS_LABELS,
+    USER_STATUS_LABELS,
+)
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import operator_company_name, visible_user
@@ -23,15 +29,18 @@ from co2platform.accounts.sessions import end_sessions
 from co2platform.accounts.user_actions import (
     ADMIN_ROLES,
     FROM_STATUS,
+    ORG_FROM_STATUS,
+    ORG_TO_STATUS,
     ROWS,
     TO_STATUS,
+    OrgAction,
     UserAction,
     is_self,
     operator_lock_binds,
 )
 from co2platform.audit import api as audit
 from co2platform.platform.access import Actor, OrgKind, acting_as
-from co2platform.platform.errors import Conflict, ValidationFailed
+from co2platform.platform.errors import Conflict, NotFound, ValidationFailed
 from co2platform.platform.locks import lock_rows
 
 TEXTS: Final = {
@@ -66,15 +75,17 @@ class StatusChangeResult:
     revoked_invitations: int
 
 
-def status_conflict(current: str, seen: str, allowed: frozenset[str]) -> Conflict | None:
+def status_conflict(
+    current: str, seen: str, allowed: frozenset[str], labels: dict[str, str]
+) -> Conflict | None:
     """GR-06 Stufe S: not allowed from the stored status (without arrow, AK-359, AK-492), or
     changed since the page was loaded (with arrow, AK-059)."""
     if current not in allowed:
-        text = TEXTS["E_STATUS_NOT_ALLOWED"].format(status=USER_STATUS_LABELS[current])
+        text = TEXTS["E_STATUS_NOT_ALLOWED"].format(status=labels[current])
         return Conflict("E_STATUS_CHANGED", text=text)
     if current != seen:
-        old = USER_STATUS_LABELS.get(seen, seen)
-        text = TEXTS["E_STATUS_CHANGED"].format(old=old, new=USER_STATUS_LABELS[current])
+        old = labels.get(seen, seen)
+        text = TEXTS["E_STATUS_CHANGED"].format(old=old, new=labels[current])
         return Conflict("E_STATUS_CHANGED", text=text)
     return None
 
@@ -147,7 +158,9 @@ def change_user_status(
             raise ValidationFailed({"reason": TEXTS["VAL_REQUIRED"]})
         lock_rows(Organization.objects.filter(pk=target.org_id), no_key=True)
         target = User.objects.select_related("org").get(pk=target.pk)
-        refusal = status_conflict(target.status, seen_status, FROM_STATUS[action])
+        refusal = status_conflict(
+            target.status, seen_status, FROM_STATUS[action], USER_STATUS_LABELS
+        )
         if refusal is not None:
             raise refusal
         _check_conditions(actor, target, action, conditions)
@@ -192,3 +205,90 @@ def change_user_status(
     return StatusChangeResult(
         email=target.email, status=new_status, revoked_invitations=len(revoked)
     )
+
+
+@dataclass(frozen=True)
+class OrgStatusResult:
+    name: str
+    status: str
+    revoked_invitations: int
+
+
+def change_org_status(
+    actor: Actor,
+    org_id: uuid.UUID,
+    action: OrgAction,
+    *,
+    seen_status: str,
+    reason: str = "",
+) -> OrgStatusResult:
+    """RZ-06 (03 M.2, 02 3.3): deactivating stores time and reason, revokes every open
+    invitation of the supplier (org_deactivated) and ends the sessions of its users, whose
+    status stays; reactivating clears time and reason, revoked invitations stay revoked."""
+    authorize(actor, "RZ-06")
+    deactivate = action is OrgAction.DEACTIVATE
+    if deactivate and reason not in DEACTIVATION_REASON_LABELS:
+        raise ValidationFailed({"reason": TEXTS["VAL_REQUIRED"]})
+    with acting_as(actor):
+        locked = lock_rows(
+            Organization.objects.filter(pk=org_id, kind=OrgKind.SUPPLIER.value), no_key=True
+        )
+        if not locked:
+            raise NotFound()
+        org = locked[0]
+        refusal = status_conflict(
+            org.status, seen_status, ORG_FROM_STATUS[action], ORG_STATUS_LABELS
+        )
+        if refusal is not None:
+            raise refusal
+        changed = Organization.objects.filter(pk=org.pk, status=org.status).update(
+            status=ORG_TO_STATUS[action],
+            deactivated_at=Now() if deactivate else None,
+            deactivation_reason=reason if deactivate else None,
+        )
+        if changed != 1:
+            raise Conflict("E_STATUS_CHANGED")
+        old: dict[str, str | int | None] = {"status": org.status}
+        revoked: list[uuid.UUID] = []
+        if deactivate:
+            revoked = list(
+                Invitation.objects.filter(org=org, status="open").values_list("pk", flat=True)
+            )
+            Invitation.objects.filter(pk__in=revoked, status="open").update(
+                status="revoked", revoke_reason="org_deactivated"
+            )
+            end_sessions(list(User.objects.filter(org=org).values_list("pk", flat=True)))
+        else:
+            old |= {
+                "deactivated_at": org.deactivated_at.isoformat() if org.deactivated_at else None,
+                "deactivation_reason": org.deactivation_reason,
+            }
+        org.refresh_from_db(fields=["status", "deactivated_at", "deactivation_reason"])
+        new: dict[str, str | int | None] = {"status": org.status}
+        if deactivate and org.deactivated_at is not None:
+            new |= {
+                "deactivated_at": org.deactivated_at.isoformat(),
+                "deactivation_reason": reason,
+                "revoked_invitations": len(revoked),
+            }
+        audit.record(
+            action="org.deactivated" if deactivate else "org.reactivated",
+            object_type="organization",
+            object_id=org.pk,
+            actor_user_id=actor.user_id,
+            actor_org_id=actor.org_id,
+            supplier_org_id=org.pk,
+            old=old,
+            new=new,
+        )
+        for invitation_id in revoked:
+            audit.record(
+                action="invitation.revoked",
+                object_type="invitation",
+                object_id=invitation_id,
+                actor_user_id=actor.user_id,
+                actor_org_id=actor.org_id,
+                supplier_org_id=org.pk,
+                new={"reason": "org_deactivated"},
+            )
+    return OrgStatusResult(name=org.name, status=org.status, revoked_invitations=len(revoked))

@@ -9,7 +9,7 @@
 <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
 <tbody>
 {% for row in organizations.rows %}
-<tr><td>{{ row.name }}</td><td>{% if row.status == "active" %}aktiv{% else %}deaktiviert{% endif %}</td><td><a href="{% url 'accounts:user-invite' row.id %}">Person einladen</a> · <a href="{% url 'accounts:organization-users' row.id %}">Nutzer</a></td></tr>
+<tr><td>{{ row.name }}</td><td>{% if row.status == "active" %}aktiv{% else %}deaktiviert{% endif %}</td><td><a href="{% url 'accounts:user-invite' row.id %}">Person einladen</a> · <a href="{% url 'accounts:organization-users' row.id %}">Nutzer</a>{% for action, label in row.actions %} · <a href="{% url 'accounts:organization-status' row.id action %}">{{ label }}</a>{% endfor %}</td></tr>
 {% endfor %}
 </tbody>
 </table>

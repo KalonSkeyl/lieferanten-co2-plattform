@@ -24,3 +24,10 @@ LOCK_REASON_LABELS: Final = {
     "other": "sonstiger Grund",
 }
 LOCK_ORIGIN_LABELS: Final = {"operator": "Betreiber", "supplier": "Lieferant"}
+ORG_STATUS_LABELS: Final = {"active": "aktiv", "deactivated": "deaktiviert"}
+DEACTIVATION_REASON_LABELS: Final = {
+    "contract_ended": "Zusammenarbeit beendet",
+    "duplicate": "doppelt angelegt",
+    "security": "Sicherheitsvorfall",
+    "other": "sonstiger Grund",
+}

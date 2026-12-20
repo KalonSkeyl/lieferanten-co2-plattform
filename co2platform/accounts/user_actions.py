@@ -1,4 +1,4 @@
-"""Status actions on users of 03 M.1 as data: matrix row per organization kind, allowed source
+"""Status actions of 03 M.1 (users) and M.2 (suppliers) as data: matrix row, allowed source
 statuses (FROM), target status, and one helper per condition that selector and service share
 (review P03 rule 4). Services, selectors and pages read the same tables."""
 
@@ -63,3 +63,26 @@ def operator_lock_binds(actor: Actor, status: str, locked_by_kind: str | None) -
         and status == "locked"
         and locked_by_kind == OrgKind.OPERATOR.value
     )
+
+
+class OrgAction(StrEnum):
+    DEACTIVATE = "deactivate"
+    REACTIVATE = "reactivate"
+
+    @classmethod
+    def parse(cls, value: str) -> OrgAction:
+        try:
+            return cls(value)
+        except ValueError as error:
+            raise NotFound() from error
+
+
+ORG_FROM_STATUS: Final = {
+    OrgAction.DEACTIVATE: frozenset({"active"}),
+    OrgAction.REACTIVATE: frozenset({"deactivated"}),
+}
+ORG_TO_STATUS: Final = {OrgAction.DEACTIVATE: "deactivated", OrgAction.REACTIVATE: "active"}
+ORG_ACTION_LABELS: Final = {
+    OrgAction.DEACTIVATE: "Deaktivieren",
+    OrgAction.REACTIVATE: "Reaktivieren",
+}
