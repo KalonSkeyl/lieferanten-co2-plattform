@@ -15,6 +15,7 @@ EXPECTED_TABLES = {
     "accounts.Organization": "accounts_organization",
     "accounts.User": "accounts_user",
     "accounts.Invitation": "accounts_invitation",
+    "audit.AuditEvent": "audit_event",
 }
 
 

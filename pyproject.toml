@@ -83,3 +83,64 @@ source = ["co2platform"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.importlinter]
+root_package = "co2platform"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "module-layers"
+name = "Module layers (06 5.4)"
+type = "layers"
+layers = [
+    "co2platform.config",
+    "co2platform.reporting",
+    "co2platform.runs",
+    "co2platform.suppliers",
+    "co2platform.erp",
+    "co2platform.factors",
+    "co2platform.accounts",
+    "co2platform.audit",
+    "co2platform.platform",
+    "co2platform.calc",
+]
+
+[[tool.importlinter.contracts]]
+id = "accounts-internals"
+name = "Only accounts imports its models (06 5.4)"
+type = "protected"
+protected_modules = ["co2platform.accounts.models"]
+allowed_importers = ["co2platform.accounts"]
+
+[[tool.importlinter.contracts]]
+id = "audit-internals"
+name = "Only audit imports its models (06 5.4)"
+type = "protected"
+protected_modules = ["co2platform.audit.models"]
+allowed_importers = ["co2platform.audit"]
+
+[[tool.importlinter.contracts]]
+id = "pure-domain"
+name = "platform.spec and calc import neither Django nor psycopg (06 5.4)"
+type = "forbidden"
+source_modules = ["co2platform.platform.spec", "co2platform.calc"]
+forbidden_modules = ["django", "psycopg"]
+
+[[tool.importlinter.contracts]]
+id = "no-psycopg-outside-platform"
+name = "Only platform imports psycopg (06 5.4)"
+type = "forbidden"
+source_modules = [
+    "co2platform.config",
+    "co2platform.audit",
+    "co2platform.accounts",
+    "co2platform.factors",
+    "co2platform.erp",
+    "co2platform.suppliers",
+    "co2platform.runs",
+    "co2platform.reporting",
+    "co2platform.calc",
+    "co2platform.platform_db",
+]
+forbidden_modules = ["psycopg"]
+allow_indirect_imports = true
