@@ -99,6 +99,7 @@ TEMPLATES = [
 DATABASES = database_settings(_env, APP_ENV)
 
 # Authentication: no backend authenticates in this package; the default backend needs a unique email
+AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS: list[str] = []
 LOGIN_URL = "/account/login/"
 PASSWORD_RESET_TIMEOUT = int(limits.PASSWORD_RESET_TIMEOUT.total_seconds())

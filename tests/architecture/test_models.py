@@ -1,0 +1,46 @@
+"""Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7) and the tables of package 0 (04 8.6)."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from django.apps import apps
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import models
+from django.db.models.fields import NOT_PROVIDED
+
+EXPECTED_TABLES = {
+    "accounts.Organization": "accounts_organization",
+    "accounts.User": "accounts_user",
+    "accounts.Invitation": "accounts_invitation",
+}
+
+
+def project_models() -> list[type[models.Model]]:
+    return [model for model in apps.get_models() if model.__module__.startswith("co2platform.")]
+
+
+def test_project_tables_are_those_of_package_zero() -> None:
+    tables = {model._meta.label: model._meta.db_table for model in project_models()}
+    assert tables == EXPECTED_TABLES
+
+
+def test_user_model_is_accounts_user() -> None:
+    assert settings.AUTH_USER_MODEL == "accounts.User"
+    assert get_user_model()._meta.label == "accounts.User"
+
+
+@pytest.mark.parametrize("model", project_models(), ids=lambda model: model._meta.label)
+def test_primary_key_is_uuid7_from_python(model: type[models.Model]) -> None:
+    primary_key = model._meta.pk
+    assert isinstance(primary_key, models.UUIDField)
+    assert primary_key.default is uuid.uuid7
+
+
+@pytest.mark.parametrize("model", project_models(), ids=lambda model: model._meta.label)
+def test_no_database_defaults_or_generated_fields(model: type[models.Model]) -> None:
+    for field in model._meta.concrete_fields:
+        assert field.db_default is NOT_PROVIDED, field.name
+        assert not isinstance(field, models.GeneratedField), field.name

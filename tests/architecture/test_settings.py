@@ -174,3 +174,16 @@ def test_only_role_and_db_object_tests_use_the_owner_alias() -> None:
         and OWNER_ALIAS_USE.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_deploy_check_raises_exactly_the_silenced_warnings(tmp_path: Path) -> None:
+    probe = (
+        "import json\n"
+        "import django\n"
+        "from django.core.checks import run_checks\n"
+        "django.setup()\n"
+        "print(json.dumps(sorted({str(m.id) for m in run_checks(include_deployment_checks=True)})))\n"
+    )
+    result = run_python(["-c", probe], production_env(tmp_path))
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == sorted(EXPECTED_SILENCED)
