@@ -26,6 +26,7 @@ from co2platform.accounts.hashers import Argon2idHasher
 from co2platform.accounts.models import Organization, Throttle, User
 from co2platform.accounts.services import open_reset_link, request_password_reset, reset_password
 from co2platform.accounts.throttle import Kind, key_hash, window_start
+from co2platform.accounts.validators import CONTEXT_WORD_FOUND
 from co2platform.accounts.views import RESET_DONE, RESET_REQUESTED, SESSION_RESET
 from co2platform.audit.models import AuditEvent
 from co2platform.platform import db_context, limits
@@ -221,6 +222,20 @@ def test_a_password_changed_since_the_check_uses_the_link_up(
     assert "Fordern Sie unter" in response.content.decode()
     member.refresh_from_db()
     assert not member.check_password(NEW_PASSWORD)
+
+
+def test_the_set_page_refuses_the_name_of_the_own_organization(
+    client: Client, member: User, mailoutbox: list[EmailMessage]
+) -> None:
+    Organization.objects.filter(pk=member.org_id).update(name="Stahlwerk Nord")
+    open_link(client, mailoutbox)
+    response = client.post(
+        "/account/password-reset/set/", {"password": "stahlwerk nord ist mein betrieb"}
+    )
+    assert response.status_code == 422
+    assert CONTEXT_WORD_FOUND in response.content.decode()
+    member.refresh_from_db()
+    assert member.check_password(PASSWORD)
 
 
 def test_the_set_page_follows_the_password_rules(

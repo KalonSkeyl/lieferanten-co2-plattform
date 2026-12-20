@@ -67,6 +67,7 @@ TEXTS: Final = {
     "E_NAME_REQUIRED": "Geben Sie den Namen der Organisation ein.",
     "E_NAME_TOO_LONG": "Der Name ist zu lang (höchstens 200 Zeichen).",
     "E_OPERATOR_EXISTS": "Betreiber besteht bereits.",
+    "E_PASSWORD_CURRENT_WRONG": "Das aktuelle Passwort ist nicht richtig.",
 }
 
 
@@ -493,6 +494,22 @@ def reset_password(grant: ResetGrant, password: str) -> bool:
             return False
         _password_changed(user, reason="reset")
     return True
+
+
+def change_password(actor: Actor, *, current: str, new: str) -> None:
+    """RZ-24 (SELF): the own password only, after the current one (03 D.5 Nr. 5); the new one
+    has passed the rules of D.2 in the form. Conditional write like the reset (06 8.6)."""
+    authorize(actor, "RZ-24")
+    with short_transaction():
+        user = _active_user(actor.user_id)
+        if user is None or not user.check_password(current):
+            raise ValidationFailed({"current_password": TEXTS["E_PASSWORD_CURRENT_WRONG"]})
+        written = User.objects.filter(pk=user.pk, password=user.password).update(
+            password=make_password(new)
+        )
+        if written != 1:
+            raise ValidationFailed({"current_password": TEXTS["E_PASSWORD_CURRENT_WRONG"]})
+        _password_changed(user, reason="profile")
 
 
 def _password_changed(user: User, *, reason: str) -> None:

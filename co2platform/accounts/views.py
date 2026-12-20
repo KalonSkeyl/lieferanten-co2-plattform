@@ -18,12 +18,14 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from co2platform.accounts.forms import (
+    ChangePasswordForm,
     InviteForm,
     LoginForm,
     NewPasswordForm,
     OrganizationForm,
     PasswordResetRequestForm,
     SetupForm,
+    password_probe,
 )
 from co2platform.accounts.middleware import actor_for_user, mark_login
 from co2platform.accounts.models import User
@@ -37,6 +39,7 @@ from co2platform.accounts.selectors import (
 )
 from co2platform.accounts.services import (
     ResetGrant,
+    change_password,
     create_supplier_org,
     invite_supplier_user,
     open_invitation_id,
@@ -49,6 +52,7 @@ from co2platform.accounts.throttle import (
     client_source,
     forget_login,
     login_refused_until,
+    password_check_refused_until,
     reset_mail_allowed,
     reset_request_refused_until,
 )
@@ -59,6 +63,7 @@ from co2platform.platform.formfields import add_violations
 from co2platform.platform.middleware import own_transactions
 from co2platform.platform.rendering import (
     redirect_after_post,
+    redirect_to_login,
     render_page,
     replace_whole_page,
 )
@@ -255,7 +260,8 @@ def invitation_setup(request: HttpRequest) -> HttpResponse:
     info = invitation_for_setup(request.session.get(SESSION_INVITATION))
     if info is None:
         return _invalid_link(request)
-    form = SetupForm(request.POST if request.method == "POST" else None, email=info.email)
+    posted = request.POST if request.method == "POST" else None
+    form = SetupForm(posted, email=info.email, org_name=info.org_name)
     status = 200
     if request.method == "POST":
         if not form.is_valid():
@@ -359,7 +365,9 @@ def password_reset_set(request: HttpRequest) -> HttpResponse:
     target = None if grant is None else reset_target(grant.user_id, grant.fingerprint)
     if grant is None or target is None:
         return _invalid_reset_link(request)
-    probe = User(email=target.email, display_name=target.display_name)
+    probe = password_probe(
+        email=target.email, display_name=target.display_name, org_name=target.org_name
+    )
     posted = request.POST if request.method == "POST" else None
     form = NewPasswordForm(posted, probe=probe)
     status = 200
@@ -380,3 +388,45 @@ def password_reset_set(request: HttpRequest) -> HttpResponse:
         status=status,
     )
     return _no_referrer(page)
+
+
+@own_transactions
+@require_http_methods(["GET", "POST"])
+def password_change(request: HttpRequest) -> HttpResponse:
+    """RZ-24 (03 D.5 Nr. 5): afterwards every session of the user ends, this one too, and the
+    login follows; the session changes come after the last DomainError (Review P03 Nr. 1). The
+    check of the current password counts like a login attempt, in its own transaction first."""
+    actor = current_actor.get()
+    user = request.user
+    if actor is None or not isinstance(user, User):
+        return redirect_to_login(request)
+    form = ChangePasswordForm(request.POST if request.method == "POST" else None, probe=user)
+    status = 200
+    if request.method == "POST":
+        source, now = client_source(request), timezone.now()
+        if not form.is_valid():
+            status = 422
+        elif (until := password_check_refused_until(user.email, source, now)) is not None:
+            return throttled(request, until, now)
+        else:
+            try:
+                change_password(
+                    actor,
+                    current=form.cleaned_data["current_password"],
+                    new=form.cleaned_data["password"],
+                )
+            except ValidationFailed as error:
+                add_violations(form, error)
+                status = error.status
+            else:
+                forget_login(user.email, source)
+                logout(request)
+                messages.success(request, RESET_DONE)
+                return redirect_after_post(request, settings.LOGIN_URL)
+    return render_page(
+        request,
+        "accounts/password_change.html",
+        {"form": form, "password_min": limits.PASSWORD_MIN_LENGTH},
+        fragment="accounts/_password_change_fields.html",
+        status=status,
+    )

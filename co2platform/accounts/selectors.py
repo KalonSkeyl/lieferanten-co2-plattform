@@ -140,19 +140,22 @@ class ResetTarget:
     user_id: uuid.UUID
     email: str
     display_name: str
+    org_name: str
 
 
 def reset_target(user_id: uuid.UUID, fingerprint: str) -> ResetTarget | None:
     """The active user of an active organization whose password is still the one of the check;
     None looks like a bad link (06 8.6)."""
     user = (
-        User.objects.filter(pk=user_id, status="active", org__status="active")
-        .only("pk", "email", "display_name", "password", "last_login")
+        User.objects.select_related("org")
+        .filter(pk=user_id, status="active", org__status="active")
         .first()
     )
     if user is None or password_fingerprint(user.password, user.last_login) != fingerprint:
         return None
-    return ResetTarget(user_id=user.pk, email=user.email, display_name=user.display_name)
+    return ResetTarget(
+        user_id=user.pk, email=user.email, display_name=user.display_name, org_name=user.org.name
+    )
 
 
 def password_fingerprint(encoded: str, last_login: datetime | None) -> str:

@@ -61,10 +61,16 @@ def login_refused_until(email: str, source: str, now: datetime) -> datetime | No
     )
     if per_source > limits.LOGIN_FAILURES_PER_SOURCE:
         return window_end(now)
+    return password_check_refused_until(email, source, now)
+
+
+def password_check_refused_until(email: str, source: str, now: datetime) -> datetime | None:
+    """The counter of (address, source) for every check of a password: the login and the current
+    password of the change form count together (06 8.6, ASVS 6.3.1); None lets it be checked."""
     return counters.hit_after_wait(
         Kind.LOGIN_ACCOUNT_SOURCE.value,
         key_hash(Kind.LOGIN_ACCOUNT_SOURCE, normalize_email(email), source),
-        window,
+        window_start(now),
         now,
         free=limits.LOGIN_FREE_FAILURES,
         base=limits.LOGIN_DELAY_BASE,

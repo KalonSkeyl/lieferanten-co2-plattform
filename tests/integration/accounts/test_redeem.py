@@ -17,6 +17,7 @@ from django.utils import timezone
 from co2platform.accounts import services
 from co2platform.accounts.middleware import actor_for_user
 from co2platform.accounts.models import Invitation, Organization, User
+from co2platform.accounts.validators import CONTEXT_WORD_FOUND
 from co2platform.audit.models import AuditEvent
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, acting_as
@@ -92,6 +93,17 @@ def test_a_bad_password_is_refused_with_422(
     response = set_up(client, password)
     assert response.status_code == 422
     assert text in response.content.decode()
+    assert User.objects.get(email=ADDRESS).status == "invited"
+
+
+def test_the_setup_checks_the_name_of_the_own_organization(
+    client: Client, invited: Invited
+) -> None:
+    Organization.objects.filter(pk=invited.org.pk).update(name="Stahlwerk Nord")
+    open_link(client, invited)
+    response = set_up(client, "stahlwerk nord ist mein betrieb")
+    assert response.status_code == 422
+    assert CONTEXT_WORD_FOUND in response.content.decode()
     assert User.objects.get(email=ADDRESS).status == "invited"
 
 

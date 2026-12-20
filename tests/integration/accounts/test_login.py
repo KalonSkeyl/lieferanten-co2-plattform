@@ -169,6 +169,8 @@ def test_a_common_password_gets_the_breached_text(monkeypatch: pytest.MonkeyPatc
         raise ValidationError("zu gewoehnlich", code="password_too_common")
 
     monkeypatch.setattr(forms, "validate_password", refuse)
-    form = SetupForm({"display_name": "Name", "password": PASSWORD}, email="a@example.test")
+    form = SetupForm(
+        {"display_name": "Name", "password": PASSWORD}, email="a@example.test", org_name="L"
+    )
     assert not form.is_valid()
     assert form.errors["password"] == [BREACHED]

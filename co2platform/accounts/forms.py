@@ -8,7 +8,7 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
-from co2platform.accounts.models import User
+from co2platform.accounts.models import Organization, User
 from co2platform.platform import limits
 
 
@@ -74,9 +74,10 @@ class SetupForm(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
 
-    def __init__(self, *args: Any, email: str, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, email: str, org_name: str, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.email = email
+        self.org_name = org_name
 
     def clean_display_name(self) -> str:
         value = " ".join(str(self.cleaned_data["display_name"]).split())
@@ -87,8 +88,17 @@ class SetupForm(forms.Form):
         return value
 
     def clean_password(self) -> str:
-        probe = User(email=self.email, display_name=str(self.data.get("display_name", "")))
+        probe = password_probe(
+            email=self.email,
+            display_name=str(self.data.get("display_name", "")),
+            org_name=self.org_name,
+        )
         return check_new_password(str(self.cleaned_data["password"]), probe)
+
+
+def password_probe(*, email: str, display_name: str, org_name: str) -> User:
+    """An unsaved user with the attributes the validators compare (address, name, organization)."""
+    return User(email=email, display_name=display_name, org=Organization(name=org_name))
 
 
 def check_new_password(value: str, probe: User) -> str:
@@ -140,3 +150,19 @@ class NewPasswordForm(forms.Form):
 
     def clean_password(self) -> str:
         return check_new_password(str(self.cleaned_data["password"]), self.probe)
+
+
+class ChangePasswordForm(NewPasswordForm):
+    """03 D.5 Nr. 5, profile: the current password, then the new one with the rules of D.2."""
+
+    current_password = forms.CharField(
+        label="Aktuelles Passwort",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autofocus": True, "autocomplete": "current-password"}),
+    )
+    field_order = ("current_password", "password")
+
+    def __init__(self, *args: Any, probe: User, **kwargs: Any) -> None:
+        super().__init__(*args, probe=probe, **kwargs)
+        self.fields["password"].widget.attrs.pop("autofocus", None)

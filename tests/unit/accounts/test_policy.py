@@ -17,6 +17,7 @@ EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-02": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
     "RZ-03": {Role.OPERATOR_ADMIN: ()},
     "RZ-16": {Role.OPERATOR_ADMIN: INVITE, Role.OPERATOR_MEMBER: INVITE},
+    "RZ-24": {role: ("SELF",) for role in Role},
 }
 
 
@@ -25,7 +26,7 @@ def actor(role: Role) -> Actor:
     return Actor(user_id=uuid.uuid7(), org_id=uuid.uuid7(), org_kind=kind, role=role)
 
 
-def test_matrix_file_has_exactly_the_cells_of_p03() -> None:
+def test_matrix_file_has_exactly_the_cells_built_so_far() -> None:
     assert matrix() == EXPECTED
 
 

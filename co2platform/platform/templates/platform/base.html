@@ -15,6 +15,7 @@
 <header class="site-header">
   <a class="site-name" href="/">CO2-Plattform</a>
   {% if actor %}
+  <a href="/account/password/" class="password-change">Passwort ändern</a>
   <form method="post" action="/account/logout/" class="logout">{% csrf_token %}<button type="submit" id="logout">Abmelden</button></form>
   {% endif %}
 </header>

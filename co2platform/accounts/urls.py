@@ -11,6 +11,7 @@ urlpatterns: list[URLPattern] = [
     path("", views.home, name="home"),
     path("account/login/", views.login_view, name="login"),
     path("account/logout/", views.logout_view, name="logout"),
+    path("account/password/", views.password_change, name="password-change"),
     path("operator/", views.operator_home, name="operator-home"),
     path("supplier/", views.supplier_home, name="supplier-home"),
     path("account/invitations/setup/", views.invitation_setup, name="invitation-setup"),
