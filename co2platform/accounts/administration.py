@@ -13,7 +13,6 @@ import uuid
 from dataclasses import dataclass
 from typing import Final
 
-from django.db.models import Q
 from django.db.models.functions import Now
 
 from co2platform.accounts.labels import (
@@ -24,7 +23,11 @@ from co2platform.accounts.labels import (
 )
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
-from co2platform.accounts.selectors import operator_company_name, visible_user
+from co2platform.accounts.selectors import (
+    operator_company_name,
+    revocable_invitations,
+    visible_user,
+)
 from co2platform.accounts.sessions import end_sessions
 from co2platform.accounts.user_actions import (
     ADMIN_ROLES,
@@ -118,27 +121,29 @@ def _supplier_org(invitation: Invitation) -> uuid.UUID | None:
 
 
 def _revoke(invitations: list[Invitation], reason: str) -> list[Invitation]:
+    """Revokes the candidates still open and returns those this update really revoked: one
+    redeemed in between (another organization) is neither counted nor audited."""
     ids = [invitation.pk for invitation in invitations]
     Invitation.objects.filter(pk__in=ids, status="open").update(
         status="revoked", revoke_reason=reason
     )
-    return invitations
+    done = set(
+        Invitation.objects.filter(pk__in=ids, status="revoked", revoke_reason=reason).values_list(
+            "pk", flat=True
+        )
+    )
+    return [invitation for invitation in invitations if invitation.pk in done]
 
 
 def _revoke_for(target: User, action: UserAction) -> list[tuple[Invitation, str]]:
     """Locking and removing revoke the open invitations the target issued (02 3.2, RZ-108);
     removing an invited user also revokes his own open invitation (AK-494)."""
-    if action is UserAction.UNLOCK:
-        return []
-    issued = (
-        Invitation.objects.select_related("org")
-        .filter(status="open")
-        .filter(Q(chain_issuer=target) | Q(chain_issuer__isnull=True, created_by=target))
-    )
-    revoked = [(item, "issuer_removed") for item in _revoke(list(issued), "issuer_removed")]
-    if action is UserAction.REMOVE:
-        own = Invitation.objects.select_related("org").filter(user=target, status="open")
-        revoked += [(item, "manual") for item in _revoke(list(own), "manual")]
+    found = revocable_invitations(target, action)
+    revoked: list[tuple[Invitation, str]] = []
+    for reason in ("issuer_removed", "manual"):
+        candidates = [item for item, why in found if why == reason]
+        if candidates:
+            revoked += [(item, reason) for item in _revoke(candidates, reason)]
     return revoked
 
 

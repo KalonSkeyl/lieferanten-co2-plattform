@@ -19,7 +19,7 @@ from django.test import Client
 from django.utils import timezone
 from django.utils.html import escape
 
-from co2platform.accounts import policy, services
+from co2platform.accounts import administration, policy, services
 from co2platform.accounts.administration import change_user_status
 from co2platform.accounts.middleware import actor_for_user
 from co2platform.accounts.models import Invitation, Organization, User
@@ -274,6 +274,52 @@ def test_removing_an_issuer_revokes_his_open_invitations(
         target.pk,
         {"reason": "issuer_removed"},
     )
+
+
+def test_an_invitation_redeemed_between_read_and_update_is_neither_counted_nor_audited(
+    world: World,
+) -> None:
+    target = builders.supplier_org("Neu GmbH")
+    services.invite_supplier_user(
+        actor_for_user(world.operator_member),
+        org_id=target.pk,
+        email="erste@neu.example.test",
+        role="supplier_admin",
+    )
+    real_revoke = administration._revoke
+
+    def redeemed_first(invitations: list[Invitation], reason: str) -> list[Invitation]:
+        ids = [item.pk for item in invitations]
+        Invitation.objects.filter(pk__in=ids).update(status="redeemed")
+        return real_revoke(invitations, reason)
+
+    actor = actor_for_user(world.operator_admin)
+    with mock.patch.object(administration, "_revoke", side_effect=redeemed_first):
+        result = change_user_status(
+            actor, world.operator_member.pk, UserAction.REMOVE, seen_status="active"
+        )
+    assert result.revoked_invitations == 0
+    assert audit_rows("invitation.revoked") == []
+    [removed] = audit_rows("user.removed")
+    assert removed.new == {"status": "removed", "revoked_invitations": 0}
+    assert Invitation.objects.get(org=target).status == "redeemed"
+
+
+def test_the_confirmation_for_an_invited_user_names_his_own_open_invitation(
+    world: World,
+) -> None:
+    target = User.objects.create(
+        org=world.supplier, email="neu@stahl.example.test", role="supplier_member"
+    )
+    Invitation.objects.create(
+        org=world.supplier,
+        user=target,
+        token_hash=bytes(32),
+        expires_at=timezone.now() + dt.timedelta(days=13),
+        created_by=world.supplier_admin,
+    )
+    page = logged_in(world.supplier_admin).get(f"/supplier/users/{target.pk}/remove/")
+    assert "Dabei werden 1 offene Einladungen widerrufen" in page.content.decode()
 
 
 def test_removing_an_invited_user_revokes_the_invitation_and_frees_the_address(

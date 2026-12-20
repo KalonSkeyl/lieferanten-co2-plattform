@@ -27,13 +27,16 @@ class Kind(StrEnum):
 
 
 def client_source(request: HttpRequest) -> str:
-    """REMOTE_ADDR; an IPv6 address as its network of THROTTLE_IPV6_PREFIX bits."""
+    """REMOTE_ADDR; an IPv4-mapped IPv6 address as its IPv4 address, any other IPv6 address as
+    its network of THROTTLE_IPV6_PREFIX bits."""
     raw = str(request.META.get("REMOTE_ADDR", ""))
     try:
         address = ipaddress.ip_address(raw)
     except ValueError:
         return raw
-    if address.version == 6:
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
         network = ipaddress.ip_network(f"{address}/{limits.THROTTLE_IPV6_PREFIX}", strict=False)
         return str(network)
     return str(address)

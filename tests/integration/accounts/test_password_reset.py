@@ -20,6 +20,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import EmailMessage
 from django.db import connections
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from co2platform.accounts.hashers import Argon2idHasher
@@ -118,6 +119,21 @@ def test_every_address_gets_the_same_answer_and_only_an_active_user_a_mail(
     assert RESET_REQUESTED in known.content.decode()
     assert CSRF.sub("", known.content.decode()) == CSRF.sub("", other.content.decode())
     assert len(mailoutbox) == 1
+
+
+def test_a_known_and_an_unknown_address_cost_the_same_number_of_queries(
+    client: Client, member: User
+) -> None:
+    def queries(email: str) -> int:
+        with ExitStack() as stack:
+            captured = [stack.enter_context(CaptureQueriesContext(c)) for c in connections.all()]
+            request_reset(client, email)
+        return sum(len(context) for context in captured)
+
+    request_reset(client, "warmup@unbekannt.example.test")
+    unknown = queries("x@unbekannt.example.test")
+    known = queries(ADDRESS)
+    assert known == unknown
 
 
 def test_mail_6_2_carries_the_link_and_its_validity(
@@ -336,7 +352,7 @@ def test_a_write_against_a_hash_changed_since_the_read_is_refused_by_the_update_
     assert grant is not None
     stale = User.objects.select_related("org").get(pk=member.pk)
     User.objects.filter(pk=member.pk).update(password=make_password("ganz-anderes-passwort-x"))
-    with mock.patch("co2platform.accounts.services._active_user", return_value=stale):
+    with mock.patch("co2platform.accounts.services.active_user", return_value=stale):
         assert reset_password(grant, NEW_PASSWORD) is False
     member.refresh_from_db()
     assert not member.check_password(NEW_PASSWORD)

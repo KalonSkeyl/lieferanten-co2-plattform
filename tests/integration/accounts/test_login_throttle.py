@@ -154,6 +154,7 @@ def test_htmx_gets_the_throttle_page_in_place_of_the_page(
     ("address", "expected"),
     [
         ("192.0.2.7", "192.0.2.7"),
+        ("::ffff:192.0.2.7", "192.0.2.7"),
         ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"),
         ("", ""),
     ],

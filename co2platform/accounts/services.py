@@ -33,6 +33,7 @@ from django.utils.http import base36_to_int, urlsafe_base64_decode, urlsafe_base
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import (
+    active_user,
     known_supplier_admins,
     open_invitations,
     operator_company_name,
@@ -413,14 +414,6 @@ class ResetGrant:
     until: int
 
 
-def _active_user(user_id: uuid.UUID) -> User | None:
-    return (
-        User.objects.select_related("org")
-        .filter(pk=user_id, status="active", org__status="active")
-        .first()
-    )
-
-
 def reset_link(user: User) -> str:
     uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
@@ -440,6 +433,7 @@ def request_password_reset(email: str, *, send_mail: bool) -> None:
     the address counter allows it; the same lookup for every address, no answer differs."""
     address = email.strip().lower()
     with short_transaction():
+        company = operator_company_name()
         user = (
             User.objects.select_related("org")
             .filter(email=address, status="active", org__status="active")
@@ -447,7 +441,6 @@ def request_password_reset(email: str, *, send_mail: bool) -> None:
         )
         if user is None or not send_mail:
             return
-        company = operator_company_name()
         body = render_to_string(
             "accounts/mail/password_reset.txt",
             {
@@ -466,7 +459,7 @@ def open_reset_link(uidb64: str, token: str) -> ResetGrant | None:
         user_id = uuid.UUID(force_str(urlsafe_base64_decode(uidb64)))
     except ValueError:
         return None
-    user = _active_user(user_id)
+    user = active_user(user_id)
     if user is None or not default_token_generator.check_token(user, token):
         return None
     left = limits.PASSWORD_RESET_TIMEOUT.total_seconds() - max(0, _token_age_seconds(token))
@@ -481,7 +474,7 @@ def reset_password(grant: ResetGrant, password: str) -> bool:
     """POST of the set page: writes only if the hash is still the one of the check; False means
     the link is used up (06 8.6). Audit AU-61 with reason reset, then mail 6.5."""
     with transaction.atomic(using=APP_ALIAS):
-        user = _active_user(grant.user_id)
+        user = active_user(grant.user_id)
         if (
             user is None
             or password_fingerprint(user.password, user.last_login) != grant.fingerprint
@@ -501,7 +494,7 @@ def change_password(actor: Actor, *, current: str, new: str) -> None:
     has passed the rules of D.2 in the form. Conditional write like the reset (06 8.6)."""
     authorize(actor, "RZ-24")
     with short_transaction():
-        user = _active_user(actor.user_id)
+        user = active_user(actor.user_id)
         if user is None or not user.check_password(current):
             raise ValidationFailed({"current_password": TEXTS["E_PASSWORD_CURRENT_WRONG"]})
         written = User.objects.filter(pk=user.pk, password=user.password).update(

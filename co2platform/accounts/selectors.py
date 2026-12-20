@@ -170,6 +170,15 @@ def operator_company_name() -> str:
     return str(name or "")
 
 
+def active_user(user_id: uuid.UUID) -> User | None:
+    """The user if he and his organization are active; None for every other case alike."""
+    return (
+        User.objects.select_related("org")
+        .filter(pk=user_id, status="active", org__status="active")
+        .first()
+    )
+
+
 @dataclass(frozen=True)
 class ResetTarget:
     """The user of a checked reset link (03 D.5 Nr. 5); no token, no hash."""
@@ -183,11 +192,7 @@ class ResetTarget:
 def reset_target(user_id: uuid.UUID, fingerprint: str) -> ResetTarget | None:
     """The active user of an active organization whose password is still the one of the check;
     None looks like a bad link (06 8.6)."""
-    user = (
-        User.objects.select_related("org")
-        .filter(pk=user_id, status="active", org__status="active")
-        .first()
-    )
+    user = active_user(user_id)
     if user is None or password_fingerprint(user.password, user.last_login) != fingerprint:
         return None
     return ResetTarget(
@@ -279,9 +284,31 @@ def visible_user(actor: Actor, user_id: uuid.UUID) -> User:
     """The target of an action, read inside acting_as of the caller; a supplier actor sees only
     users of his own organization (ORG), everyone else is NotFound like an unknown id."""
     user = User.objects.select_related("org").filter(pk=user_id).first()
-    if user is None or (actor.org_kind is OrgKind.SUPPLIER and user.org_id != actor.org_id):
+    if user is None or outside_own_org(actor, user.org_id):
         raise NotFound()
     return user
+
+
+def outside_own_org(actor: Actor, org_id: uuid.UUID) -> bool:
+    """ORG: a supplier actor reaches only his own organization; the operator reaches all."""
+    return actor.org_kind is OrgKind.SUPPLIER and org_id != actor.org_id
+
+
+def revocable_invitations(user: User, action: UserAction) -> list[tuple[Invitation, str]]:
+    """The open invitations locking or removing the user revokes, with the reason: those he
+    issued (02 3.2, RZ-108), and for removal his own (AK-494). Page and service read the same."""
+    if action is UserAction.UNLOCK:
+        return []
+    issued = (
+        Invitation.objects.select_related("org")
+        .filter(status="open")
+        .filter(Q(chain_issuer=user) | Q(chain_issuer__isnull=True, created_by=user))
+    )
+    found = [(item, "issuer_removed") for item in issued]
+    if action is UserAction.REMOVE:
+        own = Invitation.objects.select_related("org").filter(user=user, status="open")
+        found += [(item, "manual") for item in own]
+    return found
 
 
 def _row_actions(actor: Actor, user: User, kind: OrgKind) -> tuple[tuple[str, str], ...]:
@@ -307,7 +334,7 @@ def list_users(actor: Actor, org_id: uuid.UUID) -> UserList:
     and the organization kind (USER_FIELDS); never removed users."""
     with acting_as(actor):
         org = Organization.objects.filter(pk=org_id).first()
-        if org is None or (actor.org_kind is OrgKind.SUPPLIER and org.pk != actor.org_id):
+        if org is None or outside_own_org(actor, org.pk):
             raise NotFound()
         kind = OrgKind(org.kind)
         authorize(actor, "RZ-09" if kind is OrgKind.OPERATOR else "RZ-15")
@@ -371,10 +398,7 @@ def status_change_target(actor: Actor, user_id: uuid.UUID, action: UserAction) -
         user = visible_user(actor, user_id)
         kind = OrgKind(user.org.kind)
         authorize(actor, ROWS[(kind, action)])
-        issued = Invitation.objects.filter(status="open").filter(
-            Q(chain_issuer=user) | Q(chain_issuer__isnull=True, created_by=user)
-        )
-        count = issued.count() if action is not UserAction.UNLOCK else 0
+        count = len(revocable_invitations(user, action))
     return StatusTarget(
         user_id=user.pk,
         org_id=user.org_id,
