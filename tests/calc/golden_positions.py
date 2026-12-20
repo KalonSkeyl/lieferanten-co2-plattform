@@ -1,0 +1,248 @@
+"""Golden rows of 05 14: one string per position, the columns of the table `Erwartet`.
+
+Format: `path part main code | E_k F_k V_k | detail codes`; `-` is the dash of 05.
+Each value is copied from the table of its case in 05 14; no value stems from the plan code.
+"""
+
+from __future__ import annotations
+
+# fmt: off
+GOLDEN_POSITIONS: dict[str, tuple[str, ...]] = {
+    # R1: 05 14, table Erwartet
+    "R1": (
+        "10 T-ROHLING-ST EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R1-F: 05 14, table Erwartet
+    "R1-F": (
+        "10 T-ROHLING-ST NC_NO_FACTOR | - - - | EST_NO_DATASET",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R1-U: 05 14, table Erwartet
+    "R1-U": (
+        "10 T-ROHLING-ST EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+        "30 T-UNBEKANNT NC_PART_UNKNOWN | - - - | -",
+    ),
+    # R2: 05 14, table Erwartet
+    "R2": (
+        "10 T-ROHLING-ST OK_SUPPLIER_PCF | 12.000000 0.000000 20.000000 | W_BELOW_MATERIAL_AVERAGE",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-R, Stichtag 2026-09-15: 05 14, table Erwartet
+    "R2-R 09-15": (
+        "10 T-ROHLING-ST EST_DS_REVOKED | 20.000000 0.000000 20.000000 | REJ_REVOKED (DS-0001)",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-W, R2-W1: 05 14, table Erwartet
+    "R2-W1": (
+        "10 T-ROHLING-ST EST_DS_REVOKED | 20.000000 0.000000 20.000000 | REJ_REVOKED (DS-0001)",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-W, R2-W2: 05 14, table Erwartet
+    "R2-W2": (
+        "10 T-ROHLING-ST OK_SUPPLIER_PCF | 12.000000 0.000000 20.000000 | W_BELOW_MATERIAL_AVERAGE",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-W, R2-W3: 05 14, table Erwartet
+    "R2-W3": (
+        "10 T-ROHLING-ST EST_DS_REVOKED | 20.000000 0.000000 20.000000 | REJ_REVOKED (DS-0001)",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-S: 05 14, table Erwartet
+    "R2-S": (
+        "10 T-ROHLING-ST EST_DS_OTHER_SUPPLIER | 20.000000 0.000000 20.000000 | "
+        "REJ_OTHER_SUPPLIER (DS-0001)",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R2-Q, gleicher Zeitpunkt: 05 14, table Erwartet
+    "R2-Q": (
+        "10 T-ROHLING-ST EST_DS_REVOKED | 20.000000 0.000000 20.000000 | REJ_REVOKED (DS-0001)",
+        "20 T-DECKEL-AL EST_NO_DATASET | 20.000000 0.000000 20.000000 | -",
+    ),
+    # R3: 05 14, table Erwartet
+    "R3": (
+        "10 T-WELLE OK_SUPPLIER_HYBRID | 19.000000 2.200000 13.200000 | W_NO_ENERGY_UPSTREAM, "
+        "W_GWP_UNKNOWN",
+        "20 T-LDECKEL EST_NO_DATASET | 5.800000 0.000000 5.800000 | W_GWP_UNKNOWN",
+    ),
+    # R3-Y: 05 14, table Erwartet
+    "R3-Y": (
+        "10 T-WELLE OK_SUPPLIER_HYBRID | 19.000000 2.200000 13.200000 | DS_INVALID (DS-0099), "
+        "W_NO_ENERGY_UPSTREAM, W_GWP_UNKNOWN",
+        "20 T-LDECKEL EST_NO_DATASET | 5.800000 0.000000 5.800000 | W_GWP_UNKNOWN",
+    ),
+    # R3-N: 05 14, table Erwartet
+    "R3-N": (
+        "10 T-WELLE OK_SUPPLIER_HYBRID | 19.000000 2.200000 13.200000 | W_NO_ENERGY_UPSTREAM, "
+        "W_GWP_UNKNOWN",
+        "20 T-LDECKEL EST_NO_DATASET | 5.800000 0.000000 5.800000 | W_GWP_UNKNOWN",
+    ),
+    # R4: 05 14, table Erwartet
+    "R4": (
+        "10/10 T-PROFIL EST_NO_DATASET | 6.930000 0.000000 6.930000 | W_GWP_UNKNOWN",
+        "10/20 T-SCHRAUBE OK_SUPPLIER_PCF | 0.200000 0.000000 0.165000 | W_GWP_UNKNOWN",
+        "20/10 T-KABEL EST_NO_DATASET | 1.764000 0.000000 1.764000 | W_GWP_UNKNOWN",
+        "20/20 T-SCHLAUCH EST_NO_DATASET | 0.206000 0.000000 0.206000 | W_FACTOR_REGION_FALLBACK",
+        "30 T-BLECH EST_NO_DATASET | 6.476250 0.000000 6.476250 | W_GWP_UNKNOWN",
+        "40 T-GRANULAT EST_NO_DATASET | 1.030000 0.000000 1.030000 | W_FACTOR_REGION_FALLBACK",
+        "50 T-SCHRAUBE OK_SUPPLIER_PCF | 0.300000 0.000000 0.247500 | W_GWP_UNKNOWN",
+    ),
+    # R4-W: 05 14, table Erwartet
+    "R4-W": (
+        "10/10 T-PROFIL EST_NO_DATASET | 3.465000 0.000000 3.465000 | W_GWP_UNKNOWN",
+        "10/20 T-SCHRAUBE OK_SUPPLIER_PCF | 0.100000 0.000000 0.082500 | W_GWP_UNKNOWN",
+        "20/10 T-KABEL EST_NO_DATASET | 0.882000 0.000000 0.882000 | W_GWP_UNKNOWN",
+        "20/20 T-SCHLAUCH EST_NO_DATASET | 0.103000 0.000000 0.103000 | W_FACTOR_REGION_FALLBACK",
+        "30 T-BLECH EST_NO_DATASET | 3.238125 0.000000 3.238125 | W_GWP_UNKNOWN",
+        "40 T-GRANULAT EST_NO_DATASET | 0.515000 0.000000 0.515000 | W_FACTOR_REGION_FALLBACK",
+        "50 T-SCHRAUBE OK_SUPPLIER_PCF | 0.150000 0.000000 0.123750 | W_GWP_UNKNOWN",
+    ),
+    # R4-L: 05 14, table Erwartet
+    "R4-L": (
+        "10/10 T-PROFIL EST_NO_DATASET | 6.930000 0.000000 6.930000 | W_GWP_UNKNOWN",
+        "10/20 T-SCHRAUBE OK_SUPPLIER_PCF | 0.200000 0.000000 0.165000 | W_GWP_UNKNOWN",
+        "20 BG-LS NC_ASSEMBLY_EMPTY | - - - | -",
+        "30 T-BLECH EST_NO_DATASET | 6.476250 0.000000 6.476250 | W_GWP_UNKNOWN",
+        "40 T-GRANULAT EST_NO_DATASET | 1.030000 0.000000 1.030000 | W_FACTOR_REGION_FALLBACK",
+        "50 T-SCHRAUBE OK_SUPPLIER_PCF | 0.300000 0.000000 0.247500 | W_GWP_UNKNOWN",
+    ),
+    # R5: 05 14, table Erwartet
+    "R5": (
+        "10 T-HALTER NC_NO_WEIGHT | - - - | REJ_NOT_APPROVED (DS-0301), EST_DS_NOT_APPROVED",
+        "20 T-OEL NC_NO_FACTOR | - - - | EST_NO_SUPPLIER",
+        "30 T-FLANSCH EST_DS_EXPIRED | 4.950000 0.000000 4.950000 | REJ_EXPIRED (DS-0302), "
+        "W_GWP_UNKNOWN",
+        "40 T-BUCHSE OK_SUPPLIER_HYBRID | 2.850000 1.200000 1.320000 | W_NO_ENERGY_UPSTREAM, "
+        "W_S2_NO_RESIDUAL_MIX, W_GWP_UNKNOWN",
+    ),
+    # R5-M: 05 14, table Erwartet
+    "R5-M": (
+        "10 T-HALTER NC_NO_WEIGHT | - - - | REJ_NOT_APPROVED (DS-0301), EST_DS_NOT_APPROVED, "
+        "NC_NO_MATERIAL",
+        "20 T-OEL NC_NO_FACTOR | - - - | EST_NO_SUPPLIER",
+        "30 T-FLANSCH EST_DS_EXPIRED | 4.950000 0.000000 4.950000 | REJ_EXPIRED (DS-0302), "
+        "W_GWP_UNKNOWN",
+        "40 T-BUCHSE OK_SUPPLIER_HYBRID | 2.850000 1.200000 1.320000 | W_NO_ENERGY_UPSTREAM, "
+        "W_S2_NO_RESIDUAL_MIX, W_GWP_UNKNOWN",
+    ),
+    # R7: 05 14, table Erwartet
+    "R7": (
+        "10 T-R1 EST_NO_SUPPLIER | 1.000001 0.000000 1.000001 | -",
+        "20 T-R1 EST_NO_SUPPLIER | 1.000001 0.000000 1.000001 | -",
+        "30 T-R3 OK_SUPPLIER_PCF | 1.000001 0.000000 1.000001 | -",
+    ),
+    # R7-U: 05 14, table Erwartet
+    "R7-U": (
+        "10/10/10/10 T-R7D NC_QTY_UNDERFLOW | - - - | -",
+    ),
+    # R7-D: 05 14, table Erwartet
+    "R7-D": (
+        "10/10 T-R7D EST_NO_SUPPLIER | 1000.000000 0.000000 1000.000000 | -",
+    ),
+    # R7-P: 05 14, table Erwartet
+    "R7-P": (
+        "10/10/10/10/10/10/10/10 T-R7P EST_NO_SUPPLIER | 0.000001 0.000000 0.000001 | -",
+    ),
+    # R10: 05 14, table Erwartet
+    "R10": (
+        "10 T-SCHUETZ OK_SUPPLIER_HYBRID | 2.188000 0.000000 1.960000 | EST_LINE_FALLBACK "
+        "(DS-1001, Zeile 2), EST_LINE_FALLBACK (DS-1001, Zeile 3), W_FACTOR_REGION_FALLBACK, "
+        "W_GWP_UNKNOWN",
+    ),
+    # R10-G: 05 14, table Erwartet
+    "R10-G": (
+        "10 T-SCHUETZ EST_DS_UNUSABLE | 1.960000 0.000000 1.960000 | DS_LINE_NO_VALUE (DS-1001, "
+        "Zeile 3), W_GWP_UNKNOWN",
+    ),
+    # R10-F: 05 14, table Erwartet
+    "R10-F": (
+        "10 T-SCHUETZ EST_DS_UNUSABLE | 1.960000 0.000000 1.960000 | DS_LINE_NO_VALUE (DS-1001, "
+        "Zeile 3), W_GWP_UNKNOWN",
+    ),
+    # R10-S: 05 14, table Erwartet
+    "R10-S": (
+        "10 T-SCHUETZ OK_SUPPLIER_HYBRID | 2.258000 0.070000 1.960000 | EST_LINE_FALLBACK "
+        "(DS-1001, Zeile 2), EST_LINE_FALLBACK (DS-1001, Zeile 3), W_FACTOR_REGION_FALLBACK, "
+        "W_NO_ENERGY_UPSTREAM, W_S2_NO_RESIDUAL_MIX, W_GWP_UNKNOWN",
+    ),
+    # R12-a: 05 14, table Erwartet
+    "R12": (
+        "10 T-ACHSE OK_SUPPLIER_PCF | 6.000000 0.000000 4.950000 | -",
+    ),
+    # R12-b: 05 14, table Erwartet
+    "R12-b": (
+        "10 T-ACHSE EST_DS_EXPIRED | 4.950000 0.000000 4.950000 | REJ_EXPIRED (DS-1202), "
+        "W_GWP_UNKNOWN",
+    ),
+    # R12-c: 05 14, table Erwartet
+    "R12-c": (
+        "10 T-ACHSE OK_SUPPLIER_PCF | 6.000000 0.000000 4.950000 | -",
+    ),
+    # R12-c ohne Angabe: 05 14, table Erwartet
+    "R12-c open": (
+        "10 T-ACHSE EST_DS_PERIOD_OPEN | 4.950000 0.000000 4.950000 | REJ_PERIOD_OPEN (DS-1203), "
+        "W_GWP_UNKNOWN",
+    ),
+    # R12-d: 05 14, table Erwartet
+    "R12-d": (
+        "10 T-ACHSE EST_DS_YEAR_AFTER_B | 4.950000 0.000000 4.950000 | REJ_YEAR_AFTER_B "
+        "(DS-1203), W_GWP_UNKNOWN",
+    ),
+    # R12-e, R12-e1: 05 14, table Erwartet
+    "R12-e1": (
+        "10 T-ACHSE EST_DS_PERIOD_OPEN | 4.950000 0.000000 4.950000 | REJ_PERIOD_OPEN (DS-1205), "
+        "W_GWP_UNKNOWN",
+    ),
+    # R12-e, R12-e2: 05 14, table Erwartet
+    "R12-e2": (
+        "10 T-ACHSE OK_SUPPLIER_PCF | 6.000000 0.000000 4.950000 | -",
+    ),
+    # R12-g: 05 14, table Erwartet
+    "R12-g": (
+        "10 T-ACHSE OK_SUPPLIER_PCF | 5.000000 0.000000 4.950000 | REJ_LOWER_RANK (DS-1203)",
+    ),
+    # R14: 05 14, table Erwartet
+    "R14": (
+        "10 T-STUETZE OK_SUPPLIER_HYBRID | 4.790000 0.500000 4.290000 | DS_UNIT_MISMATCH "
+        "(DS-1403), DS_SS_NO_MASS (DS-1401), W_NO_ENERGY_UPSTREAM, W_S2_NO_RESIDUAL_MIX, "
+        "W_GWP_UNKNOWN, COMPARE_NO_AVERAGE",
+    ),
+    # R14-K: 05 14, table Erwartet
+    "R14-K": (
+        "10 T-STUETZE OK_SUPPLIER_PCF | 3.300000 0.000000 4.950000 | W_BELOW_MATERIAL_AVERAGE",
+    ),
+    # R14-I: 05 14, table Erwartet
+    "R14-I": (
+        "10 T-STUETZE EST_DS_UNUSABLE | 4.950000 0.000000 4.950000 | DS_INVALID (DS-1403), "
+        "W_GWP_UNKNOWN",
+    ),
+    # R15-U: 05 14, table Erwartet
+    "R15-U": (
+        "10 T-GEH EST_DS_UNUSABLE | 8.250000 0.000000 8.250000 | DS_INVALID (DS-1501), "
+        "W_CUSTOMER_SUPPLIED_DOUBLE, W_GWP_UNKNOWN",
+        "20 T-BLECH15 EST_NO_DATASET | 6.600000 0.000000 6.600000 | W_GWP_UNKNOWN",
+    ),
+    # R15-AU: 05 14, table Erwartet
+    "R15-AU": (
+        "10 T-GEH EST_DS_UNUSABLE | 8.250000 0.000000 8.250000 | DS_INVALID (DS-1501), "
+        "W_CUSTOMER_SUPPLIED_DOUBLE, W_GWP_UNKNOWN",
+        "20 T-BLECH15 EST_NO_DATASET | 6.600000 0.000000 6.600000 | W_GWP_UNKNOWN",
+    ),
+    # R15-S: 05 14, table Erwartet
+    "R15-S": (
+        "10 T-GEH EST_DS_OTHER_SUPPLIER | 8.250000 0.000000 8.250000 | REJ_OTHER_SUPPLIER "
+        "(DS-1501), W_CUSTOMER_SUPPLIED_DOUBLE, W_GWP_UNKNOWN",
+        "20 T-BLECH15 EST_NO_DATASET | 6.600000 0.000000 6.600000 | W_GWP_UNKNOWN",
+    ),
+    # R16: 05 14, table Erwartet
+    "R16": (
+        "10 T-R16 OK_SUPPLIER_HYBRID | 2.150000 0.500000 1.650000 | W_NO_ENERGY_UPSTREAM, "
+        "W_S2_NO_RESIDUAL_MIX, W_GWP_UNKNOWN",
+    ),
+    # R16-D: 05 14, table Erwartet
+    "R16-D": (
+        "10 T-R16 EST_NO_DATASET | 2.400000 0.000000 2.400000 | W_GWP_UNKNOWN",
+    ),
+}
+# fmt: on
