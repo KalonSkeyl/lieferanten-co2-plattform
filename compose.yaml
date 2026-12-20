@@ -1,0 +1,39 @@
+name: co2platform
+
+services:
+  db:
+    image: postgres:18.7
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+      - db_app_password
+      - db_migrator_password
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
+      - ./docker/db:/co2p-db:ro
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  db_app_password:
+    file: ./secrets/db_app_password
+  db_migrator_password:
+    file: ./secrets/db_migrator_password
+
+volumes:
+  db-data:
