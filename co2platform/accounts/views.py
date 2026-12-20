@@ -29,10 +29,15 @@ from co2platform.accounts.services import (
     open_invitation_id,
     redeem_invitation,
 )
+from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
 from co2platform.platform.formfields import add_violations
-from co2platform.platform.rendering import redirect_after_post, render_page
+from co2platform.platform.rendering import (
+    redirect_after_post,
+    render_page,
+    replace_whole_page,
+)
 
 LOGIN_FAILED: Final = "E-Mail-Adresse oder Passwort ist nicht richtig."
 OPERATOR_HOME: Final = "/operator/organizations/"
@@ -174,7 +179,7 @@ def user_invite(request: HttpRequest, org_id: uuid.UUID) -> HttpResponse:
     return render_page(
         request,
         "accounts/invite_form.html",
-        {"form": form, "target": target},
+        {"form": form, "target": target, "validity_days": limits.INVITATION_VALIDITY.days},
         fragment="accounts/_invite_fields.html",
         status=status,
     )
@@ -186,12 +191,13 @@ def _no_referrer(response: HttpResponse) -> HttpResponse:
 
 
 def _invalid_link(request: HttpRequest) -> HttpResponse:
-    return _no_referrer(render_page(request, "accounts/invitation_invalid.html", {}, status=404))
+    page = render_page(request, "accounts/invitation_invalid.html", {}, status=404)
+    return _no_referrer(replace_whole_page(request, page))
 
 
 def _log_out_first(request: HttpRequest) -> HttpResponse:
     page = render_page(request, "accounts/invitation_logout_first.html", {}, status=409)
-    return _no_referrer(page)
+    return _no_referrer(replace_whole_page(request, page))
 
 
 @require_GET
@@ -230,7 +236,7 @@ def invitation_setup(request: HttpRequest) -> HttpResponse:
     page = render_page(
         request,
         "accounts/invitation_setup.html",
-        {"form": form, "info": info},
+        {"form": form, "info": info, "password_min": limits.PASSWORD_MIN_LENGTH},
         fragment="accounts/_setup_fields.html",
         status=status,
     )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import pytest
 from django.core import mail as django_mail
@@ -44,6 +45,35 @@ def test_a_failed_send_is_logged_without_the_address(
     assert record.getMessage() == "mail_send_failed"
     assert getattr(record, FIELDS_ATTRIBUTE) == {"error": "ConnectionRefusedError"}
     assert "ziel@example.test" not in caplog.text
+
+
+def test_any_exception_of_one_mail_leaves_the_next_mail_and_the_worker_alive(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # R3-04: an exception other than OSError (here ValueError with the address in its text)
+    # used to end the worker thread; now it is logged by type and the next mail goes out.
+    sent: list[list[str]] = []
+
+    def flaky(self: EmailMessage, fail_silently: bool = False) -> int:
+        if self.to == ["erste@example.test"]:
+            raise ValueError("erste@example.test")
+        sent.append(self.to)
+        return 1
+
+    monkeypatch.setattr(EmailMessage, "send", flaky)
+    monkeypatch.setattr(mail, "_queue", None)
+    mail.use_pool(workers=1, size=5)
+    first = mail.OutgoingMail(to="erste@example.test", subject="A", body="a")
+    with caplog.at_level(logging.ERROR, logger="co2platform.platform.mail"):
+        mail.dispatch(mail.OutgoingBatch((first, MAIL), "c0ffee"))
+        mail.dispatch(mail.OutgoingBatch((MAIL,), "c0ffee"))
+        deadline = time.monotonic() + 5  # a dead worker must fail the test, not hang it
+        while len(sent) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert sent == [["ziel@example.test"], ["ziel@example.test"]]
+    [record] = caplog.records
+    assert getattr(record, FIELDS_ATTRIBUTE) == {"error": "ValueError"}
+    assert "erste@example.test" not in caplog.text
 
 
 def test_a_full_queue_is_logged(

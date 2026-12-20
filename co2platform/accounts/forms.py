@@ -82,8 +82,8 @@ class SetupForm(forms.Form):
         value = " ".join(str(self.cleaned_data["display_name"]).split())
         if not value:
             raise ValidationError("Geben Sie Ihren Namen ein.")
-        if len(value) > 100:
-            raise ValidationError("Höchstens 100 Zeichen.")
+        if len(value) > limits.DISPLAY_NAME_MAX:
+            raise ValidationError(f"Höchstens {limits.DISPLAY_NAME_MAX} Zeichen.")
         return value
 
     def clean_password(self) -> str:

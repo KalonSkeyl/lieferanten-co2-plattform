@@ -56,13 +56,13 @@ def dispatch(batch: OutgoingBatch) -> None:
 
 
 def deliver(batch: OutgoingBatch) -> None:
-    """Send each mail; a failure is logged without the address (06 14) and the next one goes."""
+    """Send each mail; any failure is logged by type only (06 14) and the next one goes."""
     token = correlation_id.set(batch.correlation_id)
     try:
         for mail in batch.mails:
             try:
                 EmailMessage(subject=mail.subject, body=mail.body, to=[mail.to]).send()
-            except OSError as error:
+            except Exception as error:  # noqa: BLE001 - one bad mail must not end the worker (R3-04)
                 log_event(
                     logger, "mail_send_failed", level=logging.ERROR, error=type(error).__name__
                 )

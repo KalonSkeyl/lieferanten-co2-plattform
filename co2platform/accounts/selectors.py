@@ -6,7 +6,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.db.models.functions import Now
 
 from co2platform.accounts.models import Invitation, Organization, User
@@ -53,6 +53,16 @@ def open_invitations() -> QuerySet[Invitation]:
     )
 
 
+def known_supplier_admins(org_id: uuid.UUID) -> QuerySet[User]:
+    """The administrators that make a supplier "not first" (03 D.1 FIRST): active ones and
+    invited ones with an open, unexpired invitation. Form and service share this one condition
+    (R3-06); it reads only account tables, so it runs with or without an actor."""
+    return User.objects.filter(org_id=org_id, role=Role.SUPPLIER_ADMIN.value).filter(
+        Q(status="active")
+        | Q(status="invited", invitations__status="open", invitations__expires_at__gt=Now())
+    )
+
+
 def organization_name(actor: Actor) -> str:
     with acting_as(actor):
         return str(Organization.objects.values_list("name", flat=True).get(pk=actor.org_id))
@@ -86,9 +96,7 @@ def invite_target(actor: Actor, org_id: uuid.UUID) -> InviteTarget:
         )
         if name is None:
             raise NotFound()
-        known = User.objects.filter(
-            org_id=org_id, role=Role.SUPPLIER_ADMIN.value, status__in=("active", "invited")
-        ).exists()
+        known = known_supplier_admins(org_id).exists()
     return InviteTarget(org_id=org_id, name=str(name), admin_required=not known)
 
 
