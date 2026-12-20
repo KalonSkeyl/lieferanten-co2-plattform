@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} – CO2-Plattform</title>
+<link rel="stylesheet" href="{% static 'platform/app.css' %}">
+</head>
+<body>
+<a class="skip-link" href="#main">Zum Inhalt springen</a>
+<header class="site-header">
+  <a class="site-name" href="/">CO2-Plattform</a>
+  {% if actor %}
+  <form method="post" action="/account/logout/" class="logout">{% csrf_token %}<button type="submit" id="logout">Abmelden</button></form>
+  {% endif %}
+</header>
+<div id="status" role="status">{% block messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endblock %}</div>
+<div id="alert" role="alert"></div>
+<main id="main">{% block content %}{% endblock %}</main>
+</body>
+</html>

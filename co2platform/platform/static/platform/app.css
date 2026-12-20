@@ -1,0 +1,15 @@
+/* Page frame of 07 2.1: one column, readable from 320 CSS pixels, no inline styles. */
+:root { font-family: system-ui, sans-serif; line-height: 1.5; }
+body { margin: 0 auto; max-width: 60rem; padding: 0 1rem; }
+.skip-link { position: absolute; left: -999rem; }
+.skip-link:focus { left: 1rem; top: 1rem; background: #fff; padding: 0.5rem; }
+.site-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #ccc; }
+.site-name { font-weight: bold; text-decoration: none; color: inherit; }
+#status p { background: #e8f4ea; padding: 0.5rem; }
+#alert:not(:empty) { background: #fdecea; padding: 0.5rem; }
+.form-errors { border-left: 4px solid #b00020; padding-left: 0.75rem; }
+label { display: block; margin-top: 1rem; }
+input, select { font: inherit; padding: 0.4rem; max-width: 100%; }
+button { font: inherit; margin-top: 1rem; padding: 0.4rem 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #ddd; }

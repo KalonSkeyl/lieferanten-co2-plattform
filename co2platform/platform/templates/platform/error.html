@@ -1,0 +1,8 @@
+{% extends "platform/base.html" %}
+{% block title %}{{ error.title }}{% endblock %}
+{% block messages %}{% endblock %}
+{% block content %}
+<h1>{{ error.title }}</h1>
+<p>{{ error.text }}</p>
+<p><a href="/">Zur Startseite</a></p>
+{% endblock %}

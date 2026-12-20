@@ -166,11 +166,35 @@ def test_csp_forbids_framing() -> None:
     assert settings.SECURE_CSP["frame-ancestors"] == [CSP.NONE]
 
 
-def test_csp_middleware_follows_the_security_middleware() -> None:
-    security = settings.MIDDLEWARE.index("django.middleware.security.SecurityMiddleware")
-    assert (
-        settings.MIDDLEWARE[security + 1] == "django.middleware.csp.ContentSecurityPolicyMiddleware"
+EXPECTED_MIDDLEWARE = [
+    "co2platform.platform.middleware.SecurityHeadersMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "co2platform.platform.middleware.CorrelationIdMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "co2platform.platform.middleware.RequestTransactionMiddleware",
+]
+
+
+def test_middleware_follows_06_8_1() -> None:
+    assert settings.MIDDLEWARE == EXPECTED_MIDDLEWARE
+
+
+def test_request_settings_of_p03() -> None:
+    assert settings.ROOT_URLCONF == "co2platform.config.urls"
+    assert settings.WSGI_APPLICATION == "co2platform.config.wsgi.application"
+    assert settings.LOGGING["formatters"]["json"]["()"] == (
+        "co2platform.platform.logging.JsonFormatter"
     )
+    assert settings.LOGGING["loggers"]["django.request"]["level"] == "ERROR"
+    assert settings.LOGGING["loggers"]["django.server"]["level"] == "ERROR"
+    assert settings.SESSION_EXPIRE_AT_BROWSER_CLOSE is True
+    assert settings.MESSAGE_STORAGE == "django.contrib.messages.storage.session.SessionStorage"
+    assert settings.ADMINS == []
 
 
 def test_test_settings_use_locmem_mail_and_testserver() -> None:

@@ -83,16 +83,23 @@ INSTALLED_APPS = [
 if _TESTING:
     INSTALLED_APPS.append("tests.probe")  # probe tables of 06 13.6 Nr. 8, never in production
 
-# Middleware: Django's entries of 06 8.1 in their order
+# Middleware of 06 8.1; WhiteNoise and RequestSizeLimit come later (Plan P03 D14 (d), (e))
 MIDDLEWARE = [
+    "co2platform.platform.middleware.SecurityHeadersMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "co2platform.platform.middleware.CorrelationIdMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "co2platform.platform.middleware.RequestTransactionMiddleware",
 ]
+ROOT_URLCONF = "co2platform.config.urls"
+WSGI_APPLICATION = "co2platform.config.wsgi.application"
+MESSAGE_STORAGE = "django.contrib.messages.storage.session.SessionStorage"
+ADMINS: list[str] = []
 
 # Templates
 TEMPLATES = [
@@ -105,6 +112,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "co2platform.platform.context.request_actor",
             ],
         },
     },
@@ -122,6 +130,7 @@ PASSWORD_RESET_TIMEOUT = int(limits.PASSWORD_RESET_TIMEOUT.total_seconds())
 # Sessions
 SESSION_COOKIE_AGE = int(limits.SESSION_IDLE_TIMEOUT.total_seconds())
 SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 # Language and time (06 12)
 LANGUAGE_CODE = "de"
@@ -159,11 +168,23 @@ else:
         }
     }
 
-# Logging
-LOGGING = {
+# Logging: JSON lines (06 14)
+LOGGING: dict[str, Any] = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"stdout": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout"}},
+    "formatters": {"json": {"()": "co2platform.platform.logging.JsonFormatter"}},
+    "handlers": {
+        "stdout": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "json",
+        }
+    },
     "root": {"handlers": ["stdout"], "level": _env.text_or("LOG_LEVEL", "INFO")},
-    "loggers": {"django.db.backends": {"level": "WARNING"}},
+    "loggers": {
+        "django.db.backends": {"level": "WARNING"},
+        # Django logs 4xx answers with their path; an invitation path carries the token.
+        "django.request": {"level": "ERROR"},
+        "django.server": {"level": "ERROR"},
+    },
 }
