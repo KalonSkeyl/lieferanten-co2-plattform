@@ -1,0 +1,10 @@
+.env*
+secrets/
+build/
+.git/
+tests/
+docs/
+.venv/
+staticfiles/
+var/
+backup/
