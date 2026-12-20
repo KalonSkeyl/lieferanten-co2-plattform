@@ -37,11 +37,13 @@ DB_UP = "docker compose up -d --wait db"
 
 
 def dry_run(target: str, *, ci: bool, variables: Sequence[str] = ()) -> str:
-    env = {key: value for key, value in os.environ.items() if key != "CI"}
+    # Detach from an enclosing make (GNU Make 4.x prints "Entering directory" lines otherwise).
+    detached = {"CI", "MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    env = {key: value for key, value in os.environ.items() if key not in detached}
     if ci:
         env["CI"] = "true"
     result = subprocess.run(  # noqa: S603
-        ["make", "-n", target, *variables],  # noqa: S607
+        ["make", "--no-print-directory", "-n", target, *variables],  # noqa: S607
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,
