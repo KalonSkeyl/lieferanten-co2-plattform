@@ -73,6 +73,7 @@ def write_file(project_dir: Path, path: Path) -> None:
         shutil.copyfile(project_dir / ".env.example", path)
         return
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
     path.write_text(secrets.token_urlsafe(48), encoding="utf-8")
     path.chmod(0o644)
 

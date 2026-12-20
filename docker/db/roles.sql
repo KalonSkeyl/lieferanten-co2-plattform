@@ -4,6 +4,7 @@
 \set app_password `cat :'secrets_dir'/db_app_password`
 \set migrator_password `cat :'secrets_dir'/db_migrator_password`
 
+SET log_min_error_statement = panic;
 CREATE ROLE co2p_migrator LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS CREATEDB PASSWORD :'migrator_password';
 CREATE ROLE co2p_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'app_password';
 GRANT co2p_app TO co2p_migrator;

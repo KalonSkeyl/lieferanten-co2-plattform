@@ -43,9 +43,10 @@ def test_app_role_has_no_elevated_attributes() -> None:
 
 def test_owner_role_is_no_superuser_and_bypasses_no_rls() -> None:
     row = fetch_one(
-        "SELECT rolsuper, rolbypassrls, rolcreatedb FROM pg_roles WHERE rolname = %s", [OWNER_ROLE]
+        "SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = %s",
+        [OWNER_ROLE],
     )
-    assert row == (False, False, True)
+    assert row == (False, False, True, False)
 
 
 def test_app_role_owns_nothing() -> None:

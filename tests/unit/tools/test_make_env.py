@@ -70,6 +70,14 @@ def test_write_creates_secrets_and_env(tmp_path: Path) -> None:
     assert (tmp_path / ".env").read_text(encoding="utf-8") == "APP_ENV=local\n"
 
 
+def test_write_tightens_an_existing_secrets_directory(tmp_path: Path) -> None:
+    seed_example(tmp_path)
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets").chmod(0o755)
+    assert make_env.main(["--write"], project_dir=tmp_path, volume_exists=no_volume) == 0
+    assert stat.S_IMODE((tmp_path / "secrets").stat().st_mode) == 0o700
+
+
 def test_existing_files_are_kept(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     seed_example(tmp_path)
     make_env.main(["--write"], project_dir=tmp_path, volume_exists=no_volume)

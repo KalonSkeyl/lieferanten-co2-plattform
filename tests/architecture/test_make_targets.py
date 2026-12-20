@@ -115,6 +115,13 @@ def test_workflow_matches_06() -> None:
     assert "ci-throwaway-superuser" in read(".gitleaks.toml")
 
 
+def test_health_checks_log_in_as_postgres() -> None:
+    assert 'test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]' in read(
+        "compose.yaml"
+    )
+    assert '--health-cmd "pg_isready -h 127.0.0.1 -U postgres"' in read(".github/workflows/ci.yml")
+
+
 def test_build_env_names_only_throwaway_secret_files() -> None:
     entries = env_entries("deploy/build.env")
     secret_keys = {key for key in entries if "SECRET" in key or "PASSWORD" in key}
