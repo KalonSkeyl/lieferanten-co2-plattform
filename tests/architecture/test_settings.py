@@ -25,14 +25,17 @@ from co2platform.platform.db_roles import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ROLE_SWITCH = re.compile(r"\bSET\s+ROLE\b", re.IGNORECASE)
-ROLE_SWITCH_ALLOWED = {"test_settings.py"}
-OWNER_ALIAS_USE = re.compile(r"""(connections\[|using=|alias=)\s*(OWNER_ALIAS|["']owner["'])""")
+ROLE_SWITCH = re.compile(r"\bSET\s+(?:LOCAL\s+|SESSION\s+)?ROLE\b", re.IGNORECASE)
+ROLE_SWITCH_ALLOWED = {"test_settings.py", "test_db_guard.py", "test_db_context.py"}
+OWNER_ALIAS_USE = re.compile(
+    r"""(connections\[|using=|alias=|database=)\s*(OWNER_ALIAS|["']owner["'])"""
+)
 OWNER_ALIAS_ALLOWED = {
     "conftest.py",
     "test_roles_and_rls.py",
     "test_db_objects.py",
     "test_settings.py",
+    "test_db_guard.py",
 }
 EXPECTED_SILENCED = ["auth.W004", "security.W002", "security.W005", "security.W021"]
 PRODUCTION_PROBE = """
@@ -225,3 +228,8 @@ def test_deploy_check_raises_exactly_the_silenced_warnings(tmp_path: Path) -> No
 
 def test_probe_app_is_installed_in_the_test_settings() -> None:
     assert "tests.probe" in settings.INSTALLED_APPS
+
+
+def test_role_switch_pattern_covers_set_local_role() -> None:
+    assert ROLE_SWITCH.search("SET LOCAL ROLE co2p_app")
+    assert ROLE_SWITCH.search("set role co2p_app")
