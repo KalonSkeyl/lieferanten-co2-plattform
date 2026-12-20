@@ -166,6 +166,11 @@ def test_test_target_holds_the_policy_coverage() -> None:
     assert "coverage report --fail-under=95 --include=co2platform/accounts/policy.py" in output
 
 
+def test_test_target_holds_the_calc_coverage() -> None:
+    output = dry_run("test", ci=True)
+    assert "coverage report --fail-under=95 --include='co2platform/calc/*'" in output
+
+
 def test_e2e_target_selects_the_marker() -> None:
     output = dry_run("e2e", ci=True)
     assert "uv run --env-file .env --env-file .env.test pytest -m e2e" in output
