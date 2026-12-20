@@ -2,9 +2,11 @@
 stamp column, or with QuerySet.update().
 
 Checked per call of .save() and .asave(): update_fields must be a literal list or tuple of
-strings and none of them a stamp column (04 4.7). Exceptions: super().save(...), where an override
-passes its caller's arguments on, and the receivers of ALLOWED_RECEIVERS. Migrations are not
-scanned: they follow the migration rule of 06 11.8 for stamps (ML-10), not this one.
+strings and none of them a stamp column (04 4.7). Exceptions: save(force_insert=True) with the
+literal True and nothing else, which inserts a freshly built instance; super().save(...), where an
+override passes its caller's arguments on; request.session; and a form receiver (named form or
+ending in _form). Migrations are not scanned: they follow the migration rule of 06 11.8 for stamps
+(ML-10), not this one.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ SAVE_METHODS: Final = frozenset({"save", "asave"})
 # Receivers that are not models: request.session.save() writes the session store, and
 # form.save() runs a Django form whose model write happens inside Django and is invisible here.
 ALLOWED_RECEIVERS: Final = frozenset({"session", "form"})
+FORM_SUFFIX: Final = "_form"
 # co2p_20 stamps these names on every table (04 4.7), plus every stamp column of the spec tables
 # (spec.sql.stamp_columns; a test model outside the spec would need its own entry).
 STAMP_COLUMNS: Final = frozenset({"created_at", "recorded_at", "updated_at"}).union(
@@ -36,6 +39,23 @@ def receiver_name(node: ast.expr) -> str | None:
     if isinstance(node, ast.Attribute):
         return node.attr
     return None
+
+
+def is_allowed_receiver(node: ast.expr) -> bool:
+    name = receiver_name(node)
+    return name is not None and (name in ALLOWED_RECEIVERS or name.endswith(FORM_SUFFIX))
+
+
+def is_plain_insert(call: ast.Call) -> bool:
+    """True for save(force_insert=True) with the literal True and no other argument."""
+    if call.args or len(call.keywords) != 1:
+        return False
+    keyword = call.keywords[0]
+    return (
+        keyword.arg == "force_insert"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+    )
 
 
 def is_super_call(node: ast.expr) -> bool:
@@ -69,9 +89,9 @@ def full_save_lines(source: str) -> list[int]:
         if node.func.attr not in SAVE_METHODS:
             continue
         receiver = node.func.value
-        if is_super_call(receiver) or receiver_name(receiver) in ALLOWED_RECEIVERS:
+        if is_super_call(receiver) or is_allowed_receiver(receiver):
             continue
-        if not has_partial_fields(node):
+        if not (has_partial_fields(node) or is_plain_insert(node)):
             lines.append(node.lineno)
     return sorted(lines)
 
@@ -95,9 +115,12 @@ def test_the_check_finds_every_forbidden_form() -> None:
             "obj.save(**kwargs)",
             "obj.asave()",
             'obj.save(update_fields=["label", name])',
+            "obj.save(force_insert=flag)",
+            "self.get_form().save()",
+            "obj.save(force_insert=True, **kwargs)",
         ]
     )
-    assert full_save_lines(source) == [1, 2, 3, 4, 5, 6]
+    assert full_save_lines(source) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 
 def test_the_check_accepts_the_allowed_forms() -> None:
@@ -109,6 +132,8 @@ def test_the_check_accepts_the_allowed_forms() -> None:
             "request.session.save()",
             "self.form.save()",
             'Model.objects.filter(pk=1).update(label="x")',
+            "obj.save(force_insert=True)",
+            "invite_form.save(commit=False)",
         ]
     )
     assert full_save_lines(source) == []

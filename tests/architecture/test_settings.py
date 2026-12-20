@@ -9,6 +9,7 @@ import secrets
 import subprocess
 import sys
 import tomllib
+from collections.abc import Mapping, Set
 from pathlib import Path
 
 from django.conf import settings
@@ -26,18 +27,23 @@ from co2platform.platform.db_roles import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE_SWITCH = re.compile(r"\bSET\s+(?:LOCAL\s+|SESSION\s+)?ROLE\b", re.IGNORECASE)
-ROLE_SWITCH_ALLOWED = {"test_settings.py", "test_db_guard.py", "test_db_context.py"}
+# Allowlists of repo-relative paths: a file of the same name elsewhere is not allowed with them.
+ROLE_SWITCH_ALLOWED = {
+    "tests/architecture/test_settings.py",
+    "tests/integration/platform/test_db_guard.py",
+    "tests/architecture/test_db_context.py",
+}
 OWNER_ALIAS_USE = re.compile(
     r"""(connections\[|using=|alias=|database=)\s*(OWNER_ALIAS|["']owner["'])"""
 )
 OWNER_ALIAS_ALLOWED = {
-    "conftest.py",
-    "test_roles_and_rls.py",
-    "test_db_objects.py",
-    "test_settings.py",
-    "test_db_guard.py",
-    "test_ml_10.py",
-    "test_ml_04_35.py",
+    "tests/conftest.py",
+    "tests/integration/platform/test_roles_and_rls.py",
+    "tests/integration/platform/test_db_objects.py",
+    "tests/architecture/test_settings.py",
+    "tests/integration/platform/test_db_guard.py",
+    "tests/probe/test_ml_10.py",
+    "tests/probe/test_ml_04_35.py",
 }
 EXPECTED_SILENCED = ["auth.W004", "security.W002", "security.W005", "security.W021"]
 PRODUCTION_PROBE = """
@@ -176,29 +182,46 @@ def test_platform_checks_pass_with_the_test_settings() -> None:
     assert [message.id for message in run_checks() if str(message.id).startswith("co2p.")] == []
 
 
-def test_no_test_switches_the_role() -> None:
-    offenders = [
-        str(path.relative_to(REPO_ROOT))
+def repo_test_sources() -> dict[str, str]:
+    return {
+        path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8")
         for path in (REPO_ROOT / "tests").rglob("*.py")
-        if path.name not in ROLE_SWITCH_ALLOWED
-        and ROLE_SWITCH.search(path.read_text(encoding="utf-8"))
-    ]
-    assert offenders == []
+    }
+
+
+def unlisted_matches(
+    sources: Mapping[str, str], pattern: re.Pattern[str], allowed: Set[str]
+) -> list[str]:
+    """Repo-relative paths that match the pattern and are not on the allowlist."""
+    return sorted(
+        name for name, text in sources.items() if name not in allowed and pattern.search(text)
+    )
+
+
+def test_no_test_switches_the_role() -> None:
+    assert unlisted_matches(repo_test_sources(), ROLE_SWITCH, ROLE_SWITCH_ALLOWED) == []
 
 
 def test_only_role_and_db_object_tests_use_the_owner_alias() -> None:
-    offenders = [
-        str(path.relative_to(REPO_ROOT))
-        for path in (REPO_ROOT / "tests").rglob("*.py")
-        if path.name not in OWNER_ALIAS_ALLOWED
-        and OWNER_ALIAS_USE.search(path.read_text(encoding="utf-8"))
+    assert unlisted_matches(repo_test_sources(), OWNER_ALIAS_USE, OWNER_ALIAS_ALLOWED) == []
+
+
+def test_allowlists_match_the_path_not_the_file_name() -> None:
+    sources = {
+        "tests/conftest.py": "connections[OWNER_ALIAS]",
+        "tests/unit/conftest.py": "connections[OWNER_ALIAS]",
+        "tests/unit/test_settings.py": "cursor.execute('SET ROLE co2p_migrator')",
+    }
+    assert unlisted_matches(sources, OWNER_ALIAS_USE, OWNER_ALIAS_ALLOWED) == [
+        "tests/unit/conftest.py"
     ]
-    assert offenders == []
+    assert unlisted_matches(sources, ROLE_SWITCH, ROLE_SWITCH_ALLOWED) == [
+        "tests/unit/test_settings.py"
+    ]
 
 
 def test_allowlisted_test_files_exist() -> None:
-    present = {path.name for path in (REPO_ROOT / "tests").rglob("*.py")}
-    assert (ROLE_SWITCH_ALLOWED | OWNER_ALIAS_ALLOWED) - present == set()
+    assert (ROLE_SWITCH_ALLOWED | OWNER_ALIAS_ALLOWED) - repo_test_sources().keys() == set()
 
 
 def test_every_pytest_marker_has_a_reader() -> None:
