@@ -60,6 +60,7 @@ print(json.dumps({
     "STATICFILES_BACKEND": settings.STORAGES["staticfiles"]["BACKEND"],
     "MAILERS_DEFAULT_BACKEND": settings.MAILERS["default"]["BACKEND"],
     "MAILERS_DEFAULT_TIMEOUT": settings.MAILERS["default"]["OPTIONS"]["timeout"],
+    "PROBE_INSTALLED": "tests.probe" in settings.INSTALLED_APPS,
 }))
 """
 EXPECTED_PRODUCTION = {
@@ -83,6 +84,7 @@ EXPECTED_PRODUCTION = {
     "STATICFILES_BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
     "MAILERS_DEFAULT_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
     "MAILERS_DEFAULT_TIMEOUT": 5,
+    "PROBE_INSTALLED": False,
 }
 
 
@@ -219,3 +221,7 @@ def test_deploy_check_raises_exactly_the_silenced_warnings(tmp_path: Path) -> No
     result = run_python(["-c", probe], production_env(tmp_path))
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == sorted(EXPECTED_SILENCED)
+
+
+def test_probe_app_is_installed_in_the_test_settings() -> None:
+    assert "tests.probe" in settings.INSTALLED_APPS

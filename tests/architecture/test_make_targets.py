@@ -130,3 +130,9 @@ def test_build_env_names_only_throwaway_secret_files() -> None:
     assert secret_keys == {"DJANGO_SECRET_KEY_FILE", "DATABASE_APP_PASSWORD_FILE"}
     assert all(entries[key].startswith("build/secrets/") for key in secret_keys)
     assert entries["APP_ENV"] == "production"
+
+
+def test_typecheck_target_runs_in_the_test_environment() -> None:
+    # mypy must see the probe app, which is installed only in test and ci (P02 D4, K76-10).
+    output = dry_run("typecheck", ci=False)
+    assert "uv run --env-file .env --env-file .env.test mypy co2platform tests" in output

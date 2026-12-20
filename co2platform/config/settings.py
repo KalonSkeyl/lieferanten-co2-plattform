@@ -80,6 +80,8 @@ INSTALLED_APPS = [
     "co2platform.accounts",
     "co2platform.platform_db",
 ]
+if _TESTING:
+    INSTALLED_APPS.append("tests.probe")  # probe tables of 06 13.6 Nr. 8, never in production
 
 # Middleware: Django's entries of 06 8.1 in their order
 MIDDLEWARE = [

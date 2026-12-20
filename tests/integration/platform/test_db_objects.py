@@ -19,6 +19,7 @@ from co2platform.platform.db_roles import APP_ALIAS, OWNER_ALIAS
 from co2platform.platform.inventory import RLS_TABLES, SPEC_PACKAGES
 from co2platform.platform.migration_ops import add_check_constraints
 from co2platform.platform.spec import sql as spec_sql
+from tests.probe.inventory import PROBE_TABLES
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -92,10 +93,14 @@ def test_functions_match_the_spec() -> None:
 
 
 def test_row_level_security_flags() -> None:
-    found = rows(
-        "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class"
-        " WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
-    )
+    found = [
+        row
+        for row in rows(
+            "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class"
+            " WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+        )
+        if row[0] not in PROBE_TABLES
+    ]
     enabled = {str(name) for name, rls, _forced in found if rls}
     assert enabled == set(spec_sql.rls_tables(SPEC_PACKAGES)) == set(RLS_TABLES)
     assert [name for name, _rls, forced in found if forced] == []
@@ -107,6 +112,7 @@ def test_policies_match_the_spec() -> None:
         for table, name, command in rows(
             "SELECT tablename, policyname, cmd FROM pg_policies WHERE schemaname = 'public'"
         )
+        if table not in PROBE_TABLES
     }
     assert found == set(spec_sql.policies(SPEC_PACKAGES))
 
@@ -123,7 +129,7 @@ def trigger_key(
 
 
 def test_triggers_match_the_spec() -> None:
-    found = {trigger_key(row) for row in rows(TRIGGER_QUERY)}
+    found = {trigger_key(row) for row in rows(TRIGGER_QUERY) if row[0] not in PROBE_TABLES}
     expected = {
         (t.table, t.name, t.function, t.tgtype, t.columns, t.args)
         for t in spec_sql.triggers(SPEC_PACKAGES)

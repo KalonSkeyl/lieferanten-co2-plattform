@@ -48,7 +48,7 @@ lint:
 	uv run ruff check .
 
 typecheck:
-	$(UV_RUN) mypy co2platform tests
+	$(UV_TEST) mypy co2platform tests
 
 lint-imports:
 	uv run lint-imports

@@ -8,6 +8,7 @@ from co2platform.platform.migration_ops import (
     add_check_constraints,
     grant_app_rights,
     grant_schema_usage,
+    same_org_fk,
 )
 
 
@@ -65,3 +66,22 @@ def test_add_check_constraints_builds_add_and_reverse_drop() -> None:
 def test_add_check_constraints_rejects_other_conditions() -> None:
     with pytest.raises(ValueError, match="not a CHECK condition"):
         add_check_constraints("audit_event", [("aud_bad_check", "UNIQUE (x)")])
+
+
+def test_same_org_fk_builds_a_composite_key_and_its_drop() -> None:
+    operation = same_org_fk(
+        "probe_record", "parent_id", "probe_parent", name="probe_record_parent_same_org_fk"
+    )
+    assert operation.sql == [
+        "ALTER TABLE public.probe_record ADD CONSTRAINT probe_record_parent_same_org_fk"
+        " FOREIGN KEY (supplier_org_id, parent_id)"
+        " REFERENCES public.probe_parent (supplier_org_id, id);"
+    ]
+    assert operation.reverse_sql == [
+        "ALTER TABLE public.probe_record DROP CONSTRAINT IF EXISTS probe_record_parent_same_org_fk;"
+    ]
+
+
+def test_same_org_fk_rejects_a_non_identifier() -> None:
+    with pytest.raises(ValueError, match="not a plain SQL identifier"):
+        same_org_fk("probe_record", "parent_id; DROP", "probe_parent", name="x_fk")

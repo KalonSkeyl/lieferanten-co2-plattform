@@ -72,3 +72,21 @@ def add_check_constraints(table: str, checks: Sequence[tuple[str, str]]) -> migr
             for name, _condition in reversed(checks)
         ],
     )
+
+
+def same_org_fk(table: str, column: str, target: str, *, name: str) -> migrations.RunSQL:
+    """Composite key (supplier_org_id, column) -> target (supplier_org_id, id) of 04 4.4.
+
+    NOT DEFERRABLE: a parent of another organization and an unknown parent both fail at the
+    INSERT with 23503 and the same constraint name (ML-04-1).
+    """
+    source = f"public.{_identifier(table)}"
+    constraint = _identifier(name)
+    return migrations.RunSQL(
+        sql=[
+            f"ALTER TABLE {source} ADD CONSTRAINT {constraint}"
+            f" FOREIGN KEY (supplier_org_id, {_identifier(column)})"
+            f" REFERENCES public.{_identifier(target)} (supplier_org_id, id);"
+        ],
+        reverse_sql=[f"ALTER TABLE {source} DROP CONSTRAINT IF EXISTS {constraint};"],
+    )

@@ -7,6 +7,7 @@ from django.db import connections
 
 from co2platform.platform.db_roles import APP_ALIAS, APP_ROLE
 from co2platform.platform.inventory import INSERT_ONLY_TABLES, NO_RLS_TABLES, RLS_TABLES
+from tests.probe.inventory import COLUMN_UPDATES, PROBE_GRANTS, PROBE_TABLES
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -23,6 +24,7 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "accounts_user": READ_WRITE,
     "accounts_invitation": READ_WRITE,
     "audit_event": frozenset({"SELECT", "INSERT"}),
+    **PROBE_GRANTS,
 }
 CHECKED_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 
@@ -53,7 +55,7 @@ def test_every_table_has_an_expected_grant_entry() -> None:
 
 def test_inventory_partitions_the_schema() -> None:
     assert RLS_TABLES.isdisjoint(NO_RLS_TABLES)
-    assert public_tables() == RLS_TABLES | NO_RLS_TABLES
+    assert public_tables() - PROBE_TABLES == RLS_TABLES | NO_RLS_TABLES
 
 
 @pytest.mark.parametrize("table", sorted(EXPECTED_GRANTS))
@@ -64,7 +66,7 @@ def test_app_role_has_exactly_the_expected_privileges(table: str) -> None:
 
 def test_no_column_update_without_table_update() -> None:
     for table, privileges in EXPECTED_GRANTS.items():
-        if "UPDATE" not in privileges:
+        if "UPDATE" not in privileges and table not in COLUMN_UPDATES:
             assert not has_privilege("any_column", table, "UPDATE"), table
 
 
