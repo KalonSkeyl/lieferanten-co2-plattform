@@ -6,6 +6,8 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit
 
+from django.utils.csp import CSP
+
 from co2platform.platform import limits
 from co2platform.platform.db_roles import TEST_ENVIRONMENTS, database_settings
 from co2platform.platform.env import PROJECT_DIR, AppEnv, from_os
@@ -32,6 +34,16 @@ ALLOWED_HOSTS = (
 )
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    "img-src": [CSP.SELF, "data:"],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "object-src": [CSP.NONE],
+}
 SILENCED_SYSTEM_CHECKS = [
     # accounts.User.email is unique only among users that are not removed (04 3.4)
     "auth.W004",
@@ -72,6 +84,7 @@ INSTALLED_APPS = [
 # Middleware: Django's entries of 06 8.1 in their order
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

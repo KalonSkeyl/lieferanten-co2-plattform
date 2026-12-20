@@ -70,11 +70,7 @@ DJANGO_SETTINGS_MODULE = "co2platform.config.settings"
 django_find_project = false
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "--strict-markers -m 'not e2e'"
-markers = [
-    "e2e: browser tests under tests/e2e/ (make e2e)",
-    "owner_role: tests that run a command as the owner role in a subprocess",
-]
+addopts = "--strict-markers"
 
 [tool.coverage.run]
 branch = true

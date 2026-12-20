@@ -8,10 +8,12 @@ import re
 import secrets
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 from django.conf import settings
 from django.core.checks import run_checks
+from django.utils.csp import CSP
 from psycopg import IsolationLevel
 
 from co2platform.platform.db_roles import (
@@ -24,7 +26,7 @@ from co2platform.platform.db_roles import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE_SWITCH = re.compile(r"\bSET\s+ROLE\b", re.IGNORECASE)
-ROLE_SWITCH_ALLOWED = {"test_db_guard.py", "test_settings.py"}
+ROLE_SWITCH_ALLOWED = {"test_settings.py"}
 OWNER_ALIAS_USE = re.compile(r"""(connections\[|using=|alias=)\s*(OWNER_ALIAS|["']owner["'])""")
 OWNER_ALIAS_ALLOWED = {
     "conftest.py",
@@ -147,6 +149,17 @@ def test_every_alias_uses_read_committed() -> None:
         assert config["OPTIONS"]["isolation_level"] == IsolationLevel.READ_COMMITTED
 
 
+def test_csp_forbids_framing() -> None:
+    assert settings.SECURE_CSP["frame-ancestors"] == [CSP.NONE]
+
+
+def test_csp_middleware_follows_the_security_middleware() -> None:
+    security = settings.MIDDLEWARE.index("django.middleware.security.SecurityMiddleware")
+    assert (
+        settings.MIDDLEWARE[security + 1] == "django.middleware.csp.ContentSecurityPolicyMiddleware"
+    )
+
+
 def test_test_settings_use_locmem_mail_and_testserver() -> None:
     assert settings.MAILERS["default"]["BACKEND"] == "django.core.mail.backends.locmem.EmailBackend"
     assert settings.CSRF_TRUSTED_ORIGINS == ["http://testserver"]
@@ -174,6 +187,25 @@ def test_only_role_and_db_object_tests_use_the_owner_alias() -> None:
         and OWNER_ALIAS_USE.search(path.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_allowlisted_test_files_exist() -> None:
+    present = {path.name for path in (REPO_ROOT / "tests").rglob("*.py")}
+    assert (ROLE_SWITCH_ALLOWED | OWNER_ALIAS_ALLOWED) - present == set()
+
+
+def test_every_pytest_marker_has_a_reader() -> None:
+    config = tomllib.loads(read_repo_file("pyproject.toml"))["tool"]["pytest"]["ini_options"]
+    sources = "\n".join(
+        path.read_text(encoding="utf-8") for path in (REPO_ROOT / "tests").rglob("*.py")
+    )
+    declared = [str(marker).partition(":")[0] for marker in config.get("markers", [])]
+    assert [name for name in declared if f"pytest.mark.{name}" not in sources] == []
+    assert config["addopts"] == "--strict-markers"
+
+
+def read_repo_file(name: str) -> str:
+    return (REPO_ROOT / name).read_text(encoding="utf-8")
 
 
 def test_deploy_check_raises_exactly_the_silenced_warnings(tmp_path: Path) -> None:
