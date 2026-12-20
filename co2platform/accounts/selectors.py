@@ -7,12 +7,27 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Now
 
+from co2platform.accounts.labels import (
+    LOCK_ORIGIN_LABELS,
+    LOCK_REASON_LABELS,
+    ROLE_LABELS,
+    USER_STATUS_LABELS,
+)
 from co2platform.accounts.models import Invitation, Organization, User
-from co2platform.accounts.policy import authorize, can
+from co2platform.accounts.policy import authorize, can, decide
+from co2platform.accounts.user_actions import (
+    ACTION_LABELS,
+    FROM_STATUS,
+    ROWS,
+    UserAction,
+    is_self,
+    operator_lock_binds,
+)
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
 from co2platform.platform.errors import NotFound
@@ -30,6 +45,7 @@ class OrganizationList:
     rows: tuple[OrganizationRow, ...]
     truncated: bool
     may_create: bool
+    may_list_operator_users: bool
 
 
 @dataclass(frozen=True)
@@ -84,7 +100,12 @@ def list_organizations(actor: Actor) -> OrganizationList:
     rows = tuple(
         OrganizationRow(id=pk, name=name, status=status) for pk, name, status in found[:limit]
     )
-    return OrganizationList(rows=rows, truncated=len(found) > limit, may_create=can(actor, "RZ-03"))
+    return OrganizationList(
+        rows=rows,
+        truncated=len(found) > limit,
+        may_create=can(actor, "RZ-03"),
+        may_list_operator_users=can(actor, "RZ-09"),
+    )
 
 
 def invite_target(actor: Actor, org_id: uuid.UUID) -> InviteTarget:
@@ -163,3 +184,188 @@ def password_fingerprint(encoded: str, last_login: datetime | None) -> str:
     the token. A new password or a login in between changes it, as it does Django's token."""
     stamp = "" if last_login is None else last_login.isoformat()
     return hashlib.sha256(f"{encoded}\n{stamp}".encode()).hexdigest()
+
+
+ONE_OPERATOR_ADMIN: Final = (
+    "Nur ein aktiver Administrator. Laden Sie eine zweite Person als Administrator ein, damit der"
+    " Zugang nicht an einer Person hängt."
+)
+TWO_SUPPLIER_ADMINS: Final = (
+    "Empfehlung: Mindestens zwei Personen mit Rolle Administrator, damit der Zugang Ihres"
+    " Unternehmens nicht an einer Person hängt."
+)
+
+
+@dataclass(frozen=True)
+class UserFields:
+    """What FL-01 lets a role read of the users of an organization kind: the statuses, the
+    activation time, the last login (operator users, operator_admin only) and how much of a lock
+    shows ("full": origin and reason; "origin": reason only of a supplier lock, for an operator
+    lock the sentence of 03 M.1; "none": nothing)."""
+
+    statuses: frozenset[str]
+    activated: bool
+    last_login: bool
+    lock: str
+
+
+_ALL_BUT_REMOVED: Final = frozenset({"created", "invited", "active", "locked"})
+USER_FIELDS: Final = {
+    (Role.OPERATOR_ADMIN, OrgKind.OPERATOR): UserFields(_ALL_BUT_REMOVED, True, True, "full"),
+    (Role.OPERATOR_ADMIN, OrgKind.SUPPLIER): UserFields(_ALL_BUT_REMOVED, True, False, "full"),
+    (Role.OPERATOR_MEMBER, OrgKind.SUPPLIER): UserFields(_ALL_BUT_REMOVED, True, False, "none"),
+    (Role.SUPPLIER_ADMIN, OrgKind.SUPPLIER): UserFields(_ALL_BUT_REMOVED, True, False, "origin"),
+    (Role.SUPPLIER_MEMBER, OrgKind.SUPPLIER): UserFields(
+        frozenset({"active", "locked"}), False, False, "none"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class UserRow:
+    user_id: uuid.UUID
+    display_name: str
+    email: str
+    role: str
+    status: str
+    status_label: str
+    lock: str
+    activated_at: datetime | None
+    last_login: datetime | None
+    actions: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class UserList:
+    org_id: uuid.UUID
+    org_name: str
+    org_kind: OrgKind
+    rows: tuple[UserRow, ...]
+    show_last_login: bool
+    show_activated: bool
+    hint: str
+    status_route: str
+
+
+@dataclass(frozen=True)
+class StatusTarget:
+    user_id: uuid.UUID
+    org_id: uuid.UUID
+    org_kind: OrgKind
+    email: str
+    display_name: str
+    status: str
+    status_label: str
+    issued_open: int
+
+
+def visible_user(actor: Actor, user_id: uuid.UUID) -> User:
+    """The target of an action, read inside acting_as of the caller; a supplier actor sees only
+    users of his own organization (ORG), everyone else is NotFound like an unknown id."""
+    user = User.objects.select_related("org").filter(pk=user_id).first()
+    if user is None or (actor.org_kind is OrgKind.SUPPLIER and user.org_id != actor.org_id):
+        raise NotFound()
+    return user
+
+
+def _row_actions(actor: Actor, user: User, kind: OrgKind) -> tuple[tuple[str, str], ...]:
+    """Actions shown in a row: the cell allows it, the status is a source status and the
+    conditions NSELF and OWNLOCK, if the cell names them, hold (the service checks again)."""
+    found: list[tuple[str, str]] = []
+    for action in UserAction:
+        decision = decide(actor, ROWS[(kind, action)])
+        if not decision.allowed or user.status not in FROM_STATUS[action]:
+            continue
+        if "NSELF" in decision.conditions and is_self(actor, user.pk):
+            continue
+        if "OWNLOCK" in decision.conditions and operator_lock_binds(
+            actor, user.status, user.locked_by_kind
+        ):
+            continue
+        found.append((action.value, ACTION_LABELS[action]))
+    return tuple(found)
+
+
+def list_users(actor: Actor, org_id: uuid.UUID) -> UserList:
+    """RZ-09 (operator users) and RZ-15 (supplier users) with the fields of FL-01 for the role
+    and the organization kind (USER_FIELDS); never removed users."""
+    with acting_as(actor):
+        org = Organization.objects.filter(pk=org_id).first()
+        if org is None or (actor.org_kind is OrgKind.SUPPLIER and org.pk != actor.org_id):
+            raise NotFound()
+        kind = OrgKind(org.kind)
+        authorize(actor, "RZ-09" if kind is OrgKind.OPERATOR else "RZ-15")
+        fields = USER_FIELDS[(actor.role, kind)]
+        users = list(
+            User.objects.select_related("org")
+            .filter(org=org, status__in=fields.statuses)
+            .order_by("email")
+        )
+    rows = tuple(
+        UserRow(
+            user_id=user.pk,
+            display_name=user.display_name,
+            email=user.email,
+            role=ROLE_LABELS[user.role],
+            status=user.status,
+            status_label=USER_STATUS_LABELS[user.status],
+            lock=_lock_text(user, fields.lock),
+            activated_at=user.activated_at if fields.activated else None,
+            last_login=user.last_login if fields.last_login else None,
+            actions=_row_actions(actor, user, kind),
+        )
+        for user in users
+    )
+    return UserList(
+        org_id=org.pk,
+        org_name=org.name,
+        org_kind=kind,
+        rows=rows,
+        show_last_login=fields.last_login,
+        show_activated=fields.activated,
+        hint=_admin_hint(kind, users),
+        status_route=f"accounts:{actor.org_kind.value}-user-status",
+    )
+
+
+def _lock_text(user: User, shown: str) -> str:
+    """The lock as FL-01 lets the role read it; a supplier sees no reason of an operator lock
+    but the sentence of 03 M.1 (with the operator's name for company and contact, Plan P05 D2)."""
+    if shown == "none" or user.status != "locked" or user.locked_by_kind is None:
+        return ""
+    if shown == "origin" and user.locked_by_kind == OrgKind.OPERATOR.value:
+        company = operator_company_name()
+        return f"Gesperrt durch {company}. Wenden Sie sich an {company}."
+    if user.lock_reason is None:
+        return ""
+    origin = LOCK_ORIGIN_LABELS[user.locked_by_kind]
+    return f"durch {origin}: {LOCK_REASON_LABELS[user.lock_reason]}"
+
+
+def _admin_hint(kind: OrgKind, users: list[User]) -> str:
+    if kind is OrgKind.SUPPLIER:
+        return TWO_SUPPLIER_ADMINS
+    admins = [u for u in users if u.role == Role.OPERATOR_ADMIN.value and u.status == "active"]
+    return ONE_OPERATOR_ADMIN if len(admins) == 1 else ""
+
+
+def status_change_target(actor: Actor, user_id: uuid.UUID, action: UserAction) -> StatusTarget:
+    """The confirmation page of M.1: the target and the number of open invitations it issued."""
+    with acting_as(actor):
+        user = visible_user(actor, user_id)
+        kind = OrgKind(user.org.kind)
+        authorize(actor, ROWS[(kind, action)])
+        issued = Invitation.objects.filter(status="open").filter(
+            Q(chain_issuer=user) | Q(chain_issuer__isnull=True, created_by=user)
+        )
+        count = issued.count() if action is not UserAction.UNLOCK else 0
+    return StatusTarget(
+        user_id=user.pk,
+        org_id=user.org_id,
+        org_kind=kind,
+        email=user.email,
+        display_name=user.display_name,
+        status=user.status,
+        status_label=USER_STATUS_LABELS[user.status],
+        issued_open=count,
+    )

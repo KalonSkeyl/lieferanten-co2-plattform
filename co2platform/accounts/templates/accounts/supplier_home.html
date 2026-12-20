@@ -3,4 +3,5 @@
 {% block content %}
 <h1>{{ org_name }}</h1>
 <p>Hier erscheinen Ihre Anfragen, sobald ein Betreiber eine Anfrage an Ihre Organisation stellt.</p>
+<p><a href="{% url 'accounts:supplier-users' %}">Nutzer Ihrer Organisation</a></p>
 {% endblock %}

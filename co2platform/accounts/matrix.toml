@@ -11,10 +11,48 @@ operator_member = []
 title = "Lieferanten-Organisation anlegen"
 operator_admin = []
 
+[rows.RZ-09]
+title = "Betreiber-Nutzer auflisten"
+operator_admin = ["FLD"]
+
+[rows.RZ-12]
+title = "Betreiber-Nutzer sperren"
+operator_admin = ["FROM", "NSELF", "LAST"]
+
+[rows.RZ-13]
+title = "Betreiber-Nutzer entsperren"
+operator_admin = ["FROM"]
+
+[rows.RZ-14]
+title = "Betreiber-Nutzer entfernen"
+operator_admin = ["FROM", "LAST"]
+
+[rows.RZ-15]
+title = "Lieferanten-Nutzer auflisten"
+operator_admin = ["FLD"]
+operator_member = ["FLD"]
+supplier_admin = ["ORG", "FLD"]
+supplier_member = ["ORG", "FLD"]
+
 [rows.RZ-16]
 title = "Lieferanten-Nutzer einladen"
 operator_admin = ["SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
 operator_member = ["SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
+
+[rows.RZ-19]
+title = "Lieferanten-Nutzer sperren"
+operator_admin = ["FROM"]
+supplier_admin = ["ORG", "FROM", "NSELF", "LAST"]
+
+[rows.RZ-20]
+title = "Lieferanten-Nutzer entsperren"
+operator_admin = ["FROM"]
+supplier_admin = ["ORG", "FROM", "OWNLOCK"]
+
+[rows.RZ-21]
+title = "Lieferanten-Nutzer entfernen"
+operator_admin = ["FROM"]
+supplier_admin = ["ORG", "FROM", "LAST", "OWNLOCK"]
 
 [rows.RZ-24]
 title = "Eigenes Passwort ändern"

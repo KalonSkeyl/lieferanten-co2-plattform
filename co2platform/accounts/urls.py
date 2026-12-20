@@ -26,4 +26,21 @@ urlpatterns: list[URLPattern] = [
     path("operator/organizations/", views.organization_list, name="organization-list"),
     path("operator/organizations/new/", views.organization_create, name="organization-create"),
     path("operator/organizations/<uuid:org_id>/invite/", views.user_invite, name="user-invite"),
+    path("operator/users/", views.operator_users, name="operator-users"),
+    path(
+        "operator/organizations/<uuid:org_id>/users/",
+        views.organization_users,
+        name="organization-users",
+    ),
+    path(
+        "operator/users/<uuid:user_id>/<str:action>/",
+        views.user_status_change,
+        name="operator-user-status",
+    ),
+    path("supplier/users/", views.supplier_users, name="supplier-users"),
+    path(
+        "supplier/users/<uuid:user_id>/<str:action>/",
+        views.user_status_change,
+        name="supplier-user-status",
+    ),
 ]

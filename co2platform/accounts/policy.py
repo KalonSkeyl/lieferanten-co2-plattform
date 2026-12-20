@@ -18,7 +18,23 @@ from co2platform.platform.logging import log_event
 
 logger = logging.getLogger(__name__)
 MATRIX_PATH: Final = Path(__file__).with_name("matrix.toml")
-CONDITIONS: Final = frozenset({"SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF", "SELF"})
+CONDITIONS: Final = frozenset(
+    {
+        "SUPR",
+        "ACT",
+        "NOADM",
+        "FIRST",
+        "NDUP",
+        "NCONF",
+        "SELF",
+        "FLD",
+        "ORG",
+        "FROM",
+        "NSELF",
+        "LAST",
+        "OWNLOCK",
+    }
+)
 type Matrix = dict[str, dict[Role, tuple[str, ...]]]
 
 

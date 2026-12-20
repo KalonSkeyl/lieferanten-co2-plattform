@@ -1,0 +1,11 @@
+{% if fragment %}<title>{% if form.errors %}Fehler: {% endif %}{{ label }} – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+{{ form.seen_status }}
+<p>Status jetzt: {{ target.status_label }}.</p>
+{% if action == "remove" %}<p>{{ target.display_name|default:target.email }} wird endgültig entfernt. Das kann nicht rückgängig gemacht werden.</p>{% endif %}
+{% if target.issued_open %}<p>Dabei werden {{ target.issued_open }} offene Einladungen widerrufen, die {{ target.display_name|default:target.email }} ausgestellt hat.</p>{% endif %}
+{% if form.reason %}<label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
+{{ form.reason }}{% endif %}
+<button type="submit" id="user-status-submit">{{ label }}</button>
+<p><a href="{{ back }}">Zurück zur Nutzerliste</a></p>

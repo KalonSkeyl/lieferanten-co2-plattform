@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from co2platform.accounts.administration import change_user_status
 from co2platform.accounts.forms import (
     ChangePasswordForm,
     InviteForm,
@@ -25,8 +26,10 @@ from co2platform.accounts.forms import (
     OrganizationForm,
     PasswordResetRequestForm,
     SetupForm,
+    StatusChangeForm,
     password_probe,
 )
+from co2platform.accounts.labels import USER_STATUS_LABELS
 from co2platform.accounts.middleware import actor_for_user, mark_login
 from co2platform.accounts.models import User
 from co2platform.accounts.policy import authorize
@@ -34,8 +37,10 @@ from co2platform.accounts.selectors import (
     invitation_for_setup,
     invite_target,
     list_organizations,
+    list_users,
     organization_name,
     reset_target,
+    status_change_target,
 )
 from co2platform.accounts.services import (
     ResetGrant,
@@ -56,6 +61,7 @@ from co2platform.accounts.throttle import (
     reset_mail_allowed,
     reset_request_refused_until,
 )
+from co2platform.accounts.user_actions import ACTION_LABELS, UserAction, is_self
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, current_actor, require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
@@ -428,5 +434,87 @@ def password_change(request: HttpRequest) -> HttpResponse:
         "accounts/password_change.html",
         {"form": form, "password_min": limits.PASSWORD_MIN_LENGTH},
         fragment="accounts/_password_change_fields.html",
+        status=status,
+    )
+
+
+def _user_list(request: HttpRequest, actor: Actor, org_id: uuid.UUID) -> HttpResponse:
+    return render_page(request, "accounts/user_list.html", {"users": list_users(actor, org_id)})
+
+
+@require_GET
+def operator_users(request: HttpRequest) -> HttpResponse:
+    actor = require_actor()
+    return _user_list(request, actor, actor.org_id)
+
+
+@require_GET
+def organization_users(request: HttpRequest, org_id: uuid.UUID) -> HttpResponse:
+    return _user_list(request, require_actor(), org_id)
+
+
+@require_GET
+def supplier_users(request: HttpRequest) -> HttpResponse:
+    actor = require_actor()
+    return _user_list(request, actor, actor.org_id)
+
+
+def users_url(actor: Actor, org_kind: OrgKind, org_id: uuid.UUID) -> str:
+    if actor.org_kind is OrgKind.SUPPLIER:
+        return reverse("accounts:supplier-users")
+    if org_kind is OrgKind.OPERATOR:
+        return reverse("accounts:operator-users")
+    return reverse("accounts:organization-users", args=[org_id])
+
+
+@require_http_methods(["GET", "POST"])
+def user_status_change(request: HttpRequest, user_id: uuid.UUID, action: str) -> HttpResponse:
+    """03 M.1: confirmation page, then the action; 409 and 422 stay on the form (P03 Nr. 3)."""
+    actor = require_actor()
+    kind = UserAction.parse(action)
+    target = status_change_target(actor, user_id, kind)
+    with_reason = kind is UserAction.LOCK
+    posted = request.POST if request.method == "POST" else None
+    form = StatusChangeForm(posted, with_reason=with_reason, initial={"seen_status": target.status})
+    status = 200
+    if request.method == "POST":
+        try:
+            result = change_user_status(
+                actor,
+                user_id,
+                kind,
+                seen_status=request.POST.get("seen_status", ""),
+                reason=request.POST.get("reason", ""),
+            )
+        except ValidationFailed as error:
+            add_violations(form, error)
+            status = error.status
+        except Conflict as error:
+            form.add_error(None, error.text)
+            status = error.status
+        else:
+            done = f"{result.email}: {USER_STATUS_LABELS[result.status]}."
+            if result.revoked_invitations:
+                done += f" {result.revoked_invitations} offene Einladungen widerrufen."
+            if is_self(actor, user_id):
+                # The action ended this session with the others; logout ends the object in
+                # memory too, so the response does not save a row that is gone (K79-01).
+                logout(request)
+                messages.success(request, done)
+                return redirect_after_post(request, settings.LOGIN_URL)
+            messages.success(request, done)
+            return redirect_after_post(request, users_url(actor, target.org_kind, target.org_id))
+    context = {
+        "form": form,
+        "target": target,
+        "action": kind.value,
+        "label": ACTION_LABELS[kind],
+        "back": users_url(actor, target.org_kind, target.org_id),
+    }
+    return render_page(
+        request,
+        "accounts/user_status.html",
+        context,
+        fragment="accounts/_user_status_fields.html",
         status=status,
     )
