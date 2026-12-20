@@ -168,6 +168,7 @@ STORAGES: dict[str, dict[str, Any]] = {
 }
 
 # Email (06 11.1)
+DEFAULT_FROM_EMAIL = f"noreply@{_public_url.hostname}"
 MAILERS: dict[str, dict[str, Any]]
 if _TESTING:
     MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}

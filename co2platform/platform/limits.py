@@ -15,3 +15,6 @@ LOCK_TIMEOUT_CALC_INPUTS: Final = timedelta(seconds=10)
 SESSION_ABSOLUTE_MAX: Final = timedelta(hours=12)
 PASSWORD_MIN_LENGTH: Final = 15
 PASSWORD_MAX_LENGTH: Final = 128
+INVITATION_VALIDITY: Final = timedelta(days=14)
+MAIL_WORKERS: Final = 2
+MAIL_QUEUE_MAX_INTERNAL: Final = 50

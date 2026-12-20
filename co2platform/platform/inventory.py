@@ -22,3 +22,6 @@ INSERT_ONLY_TABLES: Final = frozenset({"audit_event"})
 
 # Spec packages whose tables exist; platform_db migrations and test_db_objects cover exactly these.
 SPEC_PACKAGES: Final = frozenset({"0"})
+
+# Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.
+ROW_LOCK_TABLES: Final = frozenset({"accounts_organization"})

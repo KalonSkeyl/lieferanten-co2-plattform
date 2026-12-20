@@ -1,0 +1,14 @@
+{% autoescape off %}Guten Tag,
+
+{% if org_kind == "supplier" %}{{ company_name }} berechnet den CO2-Fußabdruck seiner Produkte und braucht dafür Angaben zu den Teilen, die {{ org_name }} liefert. Dafür lädt {{ company_name }} Sie zur Lieferanten-CO2-Plattform ein.
+
+Was Sie erwartet: Sie geben für die angefragten Teile entweder fertige CO2-Werte ein oder die Energieverbräuche Ihres Standorts und die Werkstoffe je Teil; die Plattform rechnet daraus. Wie lange die Eingabe dauert, hängt vor allem von der Zahl der Teile ab; das Zusammensuchen der Unterlagen kommt hinzu.
+
+Halten Sie bereit: Energierechnungen eines Jahres (Strom, Erdgas, Heizöl, Diesel, Flüssiggas), die gesamte Produktionsmenge dieses Jahres und, falls vorhanden, CO2-Angaben Ihrer Hersteller zu zugekauften Teilen.
+{% else %}{{ company_name }} lädt Sie zur Lieferanten-CO2-Plattform ein.
+{% endif %}
+Richten Sie Ihren Zugang über diesen Link ein: {{ link }}
+Der Link gilt {{ validity_days }} Tage bis {{ expires_at|date:"d.m.Y H:i" }} und nur einmal.
+
+Wenn Sie mit dieser Einladung nichts anfangen können, ignorieren Sie diese E-Mail.
+{% endautoescape %}
