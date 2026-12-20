@@ -10,6 +10,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from django.core.mail import EmailMessage
 from django.test import Client
 from django.utils import timezone
 
@@ -17,6 +18,7 @@ from co2platform.accounts import services
 from co2platform.accounts.middleware import actor_for_user
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.audit.models import AuditEvent
+from co2platform.platform import limits
 from co2platform.platform.access import Actor, acting_as
 from tests import builders
 
@@ -43,12 +45,11 @@ def admin_actor() -> Actor:
 
 
 @pytest.fixture
-def invited(admin_actor: Actor) -> Invited:
+def invited(admin_actor: Actor, mailoutbox: list[EmailMessage]) -> Invited:
     org = builders.supplier_org()
-    result = services.invite_supplier_user(
-        admin_actor, org_id=org.pk, email=ADDRESS, role="supplier_admin"
-    )
-    return Invited(result.token, result.invitation_id, org)
+    services.invite_supplier_user(admin_actor, org_id=org.pk, email=ADDRESS, role="supplier_admin")
+    invitation = Invitation.objects.get(user__email=ADDRESS)
+    return Invited(builders.invitation_token(mailoutbox[-1]), invitation.pk, org)
 
 
 def open_link(client: Client, invited: Invited) -> HttpResponse:
@@ -171,17 +172,16 @@ def test_a_setup_post_without_fields_asks_for_the_name(client: Client, invited: 
 def test_the_first_supplier_admin_revokes_the_other_operator_invitations(
     client: Client, invited: Invited, admin_actor: Actor
 ) -> None:
-    other = services.invite_supplier_user(
+    services.invite_supplier_user(
         admin_actor, org_id=invited.org.pk, email="zweite@example.test", role="supplier_member"
     )
+    other_id = Invitation.objects.get(user__email="zweite@example.test").pk
     open_link(client, invited)
     set_up(client)
-    revoked = Invitation.objects.get(pk=other.invitation_id)
+    revoked = Invitation.objects.get(pk=other_id)
     assert (revoked.status, revoked.revoke_reason) == ("revoked", "first_admin_active")
     with acting_as(admin_actor):
-        events = AuditEvent.objects.filter(
-            action="invitation.revoked", object_id=other.invitation_id
-        )
+        events = AuditEvent.objects.filter(action="invitation.revoked", object_id=other_id)
         assert events.count() == 1
 
 
@@ -191,3 +191,37 @@ def test_the_new_supplier_admin_logs_in(client: Client, invited: Invited) -> Non
     response = client.post("/account/login/", {"email": ADDRESS, "password": NEW_PASSWORD})
     assert (response.status_code, response["Location"]) == (303, "/supplier/")
     assert "Lieferant Test" in client.get("/supplier/").content.decode()
+
+
+def test_an_htmx_post_with_a_session_replaces_the_whole_page(
+    client: Client, invited: Invited, admin_actor: Actor
+) -> None:
+    # R3-05: the 409 page "log out first" is a whole page, so htmx must retarget to the body.
+    builders.log_in(client, User.objects.get(pk=admin_actor.user_id))
+    response = client.post(
+        "/account/invitations/setup/",
+        {"display_name": "Neue Person", "password": NEW_PASSWORD},
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 409
+    assert (response["HX-Retarget"], response["HX-Reswap"]) == ("body", "innerHTML")
+
+
+def test_the_setup_page_names_the_limits_from_limits_py(
+    client: Client, invited: Invited, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "PASSWORD_MIN_LENGTH", 21)
+    open_link(client, invited)
+    assert "Mindestens 21 Zeichen." in client.get("/account/invitations/setup/").content.decode()
+
+
+def test_a_display_name_over_the_limit_is_refused(
+    client: Client, invited: Invited, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "DISPLAY_NAME_MAX", 5)
+    open_link(client, invited)
+    response = client.post(
+        "/account/invitations/setup/", {"display_name": "Sechs!", "password": NEW_PASSWORD}
+    )
+    assert response.status_code == 422
+    assert "Höchstens 5 Zeichen." in response.content.decode()

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Final
 
 from django.contrib.auth.hashers import make_password
+from django.core.mail import EmailMessage
 from django.db.models.functions import Now
 from django.test import Client
 
@@ -13,6 +15,14 @@ from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
 
 PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
+INVITATION_LINK: Final = re.compile(r"/account/invitations/([A-Za-z0-9_-]{43})/")
+
+
+def invitation_token(mail: EmailMessage) -> str:
+    """The token of the link in an invitation mail; the mail is the only place that has it."""
+    found = INVITATION_LINK.search(str(mail.body))
+    assert found is not None, "no invitation link in the mail"
+    return found.group(1)
 
 
 def operator_org() -> Organization:

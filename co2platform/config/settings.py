@@ -189,6 +189,7 @@ LOGGING: dict[str, Any] = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json": {"()": "co2platform.platform.logging.JsonFormatter"}},
+    "filters": {"secret_path": {"()": "co2platform.platform.logging.SecretPathFilter"}},
     "handlers": {
         "stdout": {
             "class": "logging.StreamHandler",
@@ -199,8 +200,9 @@ LOGGING: dict[str, Any] = {
     "root": {"handlers": ["stdout"], "level": _env.text_or("LOG_LEVEL", "INFO")},
     "loggers": {
         "django.db.backends": {"level": "WARNING"},
-        # Django logs 4xx answers with their path; an invitation path carries the token.
-        "django.request": {"level": "ERROR"},
-        "django.server": {"level": "ERROR"},
+        # Django logs answers from 400 up with their path (4xx are below ERROR here); an
+        # invitation path carries the token, so the filter masks that segment (D12).
+        "django.request": {"level": "ERROR", "filters": ["secret_path"]},
+        "django.server": {"level": "ERROR", "filters": ["secret_path"]},
     },
 }

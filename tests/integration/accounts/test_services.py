@@ -3,6 +3,7 @@ commit, audit without personal data (ML-04-7)."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import uuid
@@ -82,22 +83,27 @@ def test_invite_writes_user_and_hash_and_mails_after_commit(
 ) -> None:
     result = invite(admin, supplier, email=" Neu@Example.test")
     user = User.objects.get(email=ADDRESS)
-    invitation = Invitation.objects.get(pk=result.invitation_id)
+    invitation = Invitation.objects.get(user=user)
+    [message] = mailoutbox
+    token = builders.invitation_token(message)
     assert (user.status, user.role, user.org_id) == ("invited", "supplier_admin", supplier.pk)
     assert invitation.token_hash is not None
-    assert bytes(invitation.token_hash) == hashlib.sha256(result.token.encode()).digest()
-    assert result.token not in json.dumps(
-        Invitation.objects.values().get(pk=invitation.pk), default=str
-    )
+    assert bytes(invitation.token_hash) == hashlib.sha256(token.encode()).digest()
+    assert token not in json.dumps(Invitation.objects.values().get(pk=invitation.pk), default=str)
     assert invitation.expires_at <= invitation.created_at + limits.INVITATION_VALIDITY
-    assert result.expires_at == invitation.expires_at
-    [message] = mailoutbox
+    assert result == services.InvitationResult(email=ADDRESS)
     assert message.to == [ADDRESS]
-    assert f"/account/invitations/{result.token}/" in message.body
+    assert f"/account/invitations/{token}/" in message.body
     [event] = audit_rows(admin, "user.invited")
     assert event.new is not None
     assert event.new["email_domain"] == "example.test"
     assert ADDRESS not in json.dumps(event.new)
+
+
+def test_the_result_carries_no_token(admin: Actor, supplier: Organization) -> None:
+    result = invite(admin, supplier)
+    assert [field.name for field in dataclasses.fields(result)] == ["email"]
+    assert not hasattr(result, "token")
 
 
 def test_the_first_person_must_be_an_admin(admin: Actor, supplier: Organization) -> None:
@@ -178,3 +184,8 @@ def test_a_rolled_back_invitation_sends_no_mail(
         raise RuntimeError("rollback")
     assert mailoutbox == []
     assert not User.objects.filter(email=ADDRESS).exists()
+
+
+def test_a_new_token_matches_the_pattern_derived_from_the_byte_count() -> None:
+    assert services.TOKEN_PATTERN.fullmatch(services.new_token())
+    assert services.TOKEN_LENGTH == 43

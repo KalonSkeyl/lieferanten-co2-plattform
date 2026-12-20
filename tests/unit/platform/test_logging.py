@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 import logging
 
-from co2platform.platform.logging import FIELDS_ATTRIBUTE, JsonFormatter, correlation_id
+from co2platform.platform.logging import (
+    FIELDS_ATTRIBUTE,
+    JsonFormatter,
+    SecretPathFilter,
+    correlation_id,
+)
 
 LOGGER = logging.getLogger("co2platform.tests.logging")
 
@@ -33,3 +38,39 @@ def test_formatter_writes_one_json_object_with_the_correlation_id() -> None:
         "RZ-03",
     )
     assert payload["correlation_id"] == "c0ffee"
+
+
+def _record(logger_name: str, message: str, *args: object) -> logging.LogRecord:
+    return logging.getLogger(logger_name).makeRecord(
+        logger_name, logging.ERROR, __file__, 1, message, args, None
+    )
+
+
+def test_the_filter_masks_the_invitation_token_in_message_and_args() -> None:
+    token = "A" * 43
+    record = _record(
+        "django.server", '"%s" %s %s', f"GET /account/invitations/{token}/?x=1 HTTP/1.1", "503", "9"
+    )
+    assert SecretPathFilter().filter(record) is True
+    assert token not in record.getMessage()
+    assert "/account/invitations/[redacted]/?x=1 HTTP/1.1" in record.getMessage()
+    plain = _record("django.request", f"Gone: /account/invitations/{token}/")
+    SecretPathFilter().filter(plain)
+    assert plain.getMessage() == "Gone: /account/invitations/[redacted]/"
+
+
+def test_the_filter_changes_nothing_else() -> None:
+    record = _record("django.request", "%s: %s", "Service Unavailable", "/operator/organizations/")
+    SecretPathFilter().filter(record)
+    assert record.getMessage() == "Service Unavailable: /operator/organizations/"
+    setup = _record("django.request", "Not Found: /account/invitations/setup/")
+    SecretPathFilter().filter(setup)
+    assert setup.getMessage() == "Not Found: /account/invitations/setup/"
+    number = _record("django.request", "%d: %s", 503, "/x/")
+    SecretPathFilter().filter(number)
+    assert number.getMessage() == "503: /x/"
+
+
+def test_both_django_loggers_carry_the_filter() -> None:
+    for name in ("django.request", "django.server"):
+        assert any(isinstance(f, SecretPathFilter) for f in logging.getLogger(name).filters)

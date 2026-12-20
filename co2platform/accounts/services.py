@@ -1,8 +1,9 @@
 """Account services of 06 7.2 and 13.8: organizations, invitations, bootstrap.
 
 Every service authorizes through the matrix, works inside acting_as, writes the audit row in the
-same transaction and sends mail only after the commit. Tokens exist only in the return value and
-the mail; the database keeps their SHA-256.
+same transaction and sends mail only after the commit. A token exists only inside the mail built
+by _create_invitation; no return value and no template context carries it, and the database
+keeps its SHA-256.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from django.template.loader import render_to_string
 
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
-from co2platform.accounts.selectors import open_invitations
+from co2platform.accounts.selectors import known_supplier_admins, open_invitations
 from co2platform.audit import api as audit
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
@@ -35,7 +36,6 @@ from co2platform.platform.errors import Conflict, NotFound, ValidationFailed
 from co2platform.platform.locks import lock_rows
 from co2platform.platform.mail import OutgoingMail, send_after_commit
 
-TOKEN_BYTES: Final = 32
 NAME_MAX: Final = 200
 EMAIL_MAX: Final = 254
 SUPPLIER_ROLES: Final = frozenset({Role.SUPPLIER_ADMIN.value, Role.SUPPLIER_MEMBER.value})
@@ -61,10 +61,9 @@ TEXTS: Final = {
 
 @dataclass(frozen=True)
 class InvitationResult:
-    invitation_id: uuid.UUID
+    """What the answer may show; no token (Plan P03 D9)."""
+
     email: str
-    token: str
-    expires_at: datetime
 
 
 def conflict(code: str, **params: str) -> Conflict:
@@ -72,7 +71,7 @@ def conflict(code: str, **params: str) -> Conflict:
 
 
 def new_token() -> str:
-    return secrets.token_urlsafe(TOKEN_BYTES)
+    return secrets.token_urlsafe(limits.TOKEN_BYTES)
 
 
 def token_digest(token: str) -> bytes:
@@ -152,8 +151,9 @@ def _holder_conflict(email: str, org: Organization) -> Conflict | None:
 
 
 def _create_invitation(
-    *, org: Organization, email: str, role: Role, created_by: uuid.UUID | None
-) -> tuple[User, Invitation, str]:
+    *, org: Organization, email: str, role: Role, created_by: uuid.UUID | None, company_name: str
+) -> tuple[User, Invitation, OutgoingMail]:
+    """User, invitation row (hash only) and the mail; the token lives only in that mail body."""
     try:
         with transaction.atomic(using=APP_ALIAS):
             user = User.objects.create(org=org, email=email, role=role.value)
@@ -173,7 +173,14 @@ def _create_invitation(
         created_by_id=created_by,
     )
     invitation.refresh_from_db(fields=["expires_at"])
-    return user, invitation, token
+    mail = _invitation_mail(
+        email=email,
+        org=org,
+        company_name=company_name,
+        token=token,
+        expires_at=invitation.expires_at,
+    )
+    return user, invitation, mail
 
 
 def create_supplier_org(actor: Actor, *, name: str) -> uuid.UUID:
@@ -212,17 +219,20 @@ def invite_supplier_user(
         if "NOADM" in conditions and admins.filter(status="active").exists():
             raise conflict("E_SUPPLIER_HAS_ADMIN")
         address = clean_email(email)
-        pending = admins.filter(
-            status="invited", invitations__status="open", invitations__expires_at__gt=Now()
-        )
-        if "FIRST" in conditions and role != Role.SUPPLIER_ADMIN.value and not pending.exists():
+        first = not known_supplier_admins(org.pk).exists()
+        if "FIRST" in conditions and role != Role.SUPPLIER_ADMIN.value and first:
             raise conflict("E_FIRST_ADMIN_REQUIRED")
         if "NDUP" in conditions or "NCONF" in conditions:
             refusal = _holder_conflict(address, org)
             if refusal is not None:
                 raise refusal
-        user, invitation, token = _create_invitation(
-            org=org, email=address, role=Role(role), created_by=actor.user_id
+        company = Organization.objects.values_list("name", flat=True).get(pk=actor.org_id)
+        user, invitation, mail = _create_invitation(
+            org=org,
+            email=address,
+            role=Role(role),
+            created_by=actor.user_id,
+            company_name=company,
         )
         audit.record(
             action="user.invited",
@@ -239,24 +249,8 @@ def invite_supplier_user(
                 "email_domain": address.partition("@")[2],
             },
         )
-        company = Organization.objects.values_list("name", flat=True).get(pk=actor.org_id)
-        send_after_commit(
-            [
-                _invitation_mail(
-                    email=address,
-                    org=org,
-                    company_name=company,
-                    token=token,
-                    expires_at=invitation.expires_at,
-                )
-            ]
-        )
-    return InvitationResult(
-        invitation_id=invitation.pk,
-        email=address,
-        token=token,
-        expires_at=invitation.expires_at,
-    )
+        send_after_commit([mail])
+    return InvitationResult(email=address)
 
 
 def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) -> bool:
@@ -270,8 +264,12 @@ def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) ->
                 return False
             raise conflict("E_OPERATOR_EXISTS")
         org = Organization.objects.create(kind=OrgKind.OPERATOR.value, name=name)
-        user, invitation, token = _create_invitation(
-            org=org, email=address, role=Role.OPERATOR_ADMIN, created_by=None
+        user, _invitation, mail = _create_invitation(
+            org=org,
+            email=address,
+            role=Role.OPERATOR_ADMIN,
+            created_by=None,
+            company_name=name,
         )
         target = Actor(
             user_id=user.pk, org_id=org.pk, org_kind=OrgKind.OPERATOR, role=Role.OPERATOR_ADMIN
@@ -289,21 +287,13 @@ def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) ->
                     "email_domain": address.partition("@")[2],
                 },
             )
-        send_after_commit(
-            [
-                _invitation_mail(
-                    email=address,
-                    org=org,
-                    company_name=name,
-                    token=token,
-                    expires_at=invitation.expires_at,
-                )
-            ]
-        )
+        send_after_commit([mail])
     return True
 
 
-TOKEN_PATTERN: Final = re.compile(r"[A-Za-z0-9_-]{43}")
+# token_urlsafe(n) is unpadded base64url: 4 characters per 3 bytes, rounded up.
+TOKEN_LENGTH: Final = -(-limits.TOKEN_BYTES * 4 // 3)
+TOKEN_PATTERN: Final = re.compile(rf"[A-Za-z0-9_-]{{{TOKEN_LENGTH}}}")
 
 
 class _NotOpen(Exception):

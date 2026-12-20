@@ -5,11 +5,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.db import connections
 from django.db.models.functions import Now
 from django.test import Client
 
 from co2platform.accounts.models import Organization, User
 from co2platform.platform import limits
+from co2platform.platform.db_roles import APP_ALIAS
 from tests import builders
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -74,6 +76,21 @@ def test_a_locked_user_is_logged_out(client: Client, supplier_admin: User) -> No
     assert_sent_to_login(client, "/supplier/")
 
 
+@pytest.mark.parametrize("headers", [{}, {"HX-Request": "true"}])
+def test_an_account_path_with_a_secret_is_not_put_into_next(
+    client: Client, supplier_admin: User, headers: dict[str, str]
+) -> None:
+    token = "T" * 43
+    builders.log_in(client, supplier_admin)
+    User.objects.filter(pk=supplier_admin.pk).update(
+        status="locked", locked_by_kind="operator", lock_reason="other"
+    )
+    response = client.get(f"/account/invitations/{token}/", headers=headers)
+    target = response["HX-Redirect"] if headers else response["Location"]
+    assert target == "/account/login/"
+    assert token not in str(response.headers)
+
+
 def test_the_absolute_session_maximum_logs_out(
     client: Client, supplier_admin: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -92,6 +109,32 @@ def test_c_two_requests_in_one_thread_do_not_share_the_actor(
     second = client.get("/probe/context/")
     assert first.content == f"actor={supplier_admin.org_id} db=".encode()
     assert second.content == b"actor=- db="
+
+
+def backend_pid() -> int:
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        row = cursor.fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+@pytest.mark.urls("tests.probe.urls")
+def test_c_a_reused_connection_carries_no_database_context(
+    client: Client, supplier_admin: User
+) -> None:
+    # R3-07: the first request sets app.org_id through acting_as; the second one, on the same
+    # backend connection (CONN_MAX_AGE), must see none (set_config is local to the transaction).
+    builders.log_in(client, supplier_admin)
+    before = backend_pid()
+    first = client.get("/probe/context/?inside=1")
+    middle = backend_pid()
+    second = client.get("/probe/context/")
+    after = backend_pid()
+    org = supplier_admin.org_id
+    assert first.content == f"actor={org} db={org}".encode()
+    assert second.content == f"actor={org} db=".encode()
+    assert before == middle == after, "the requests did not share one backend connection"
 
 
 def test_supplier_home_shows_the_own_organization(client: Client, supplier_admin: User) -> None:

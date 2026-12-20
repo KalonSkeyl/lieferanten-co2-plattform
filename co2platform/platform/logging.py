@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Final
@@ -11,6 +12,9 @@ from typing import Final
 FIELDS_ATTRIBUTE: Final = "co2p_fields"
 RESERVED: Final = frozenset({"ts", "level", "logger", "event", "correlation_id"})
 correlation_id: ContextVar[str] = ContextVar("correlation_id", default="")
+# The segment after /account/invitations/ is the token, except the fixed route `setup`.
+SECRET_SEGMENT: Final = re.compile(r"(/account/invitations/)(?!setup(?:[/?#\s]|$))[^/?#\s]+")
+REDACTED: Final = "[redacted]"
 
 
 class JsonFormatter(logging.Formatter):
@@ -37,3 +41,26 @@ def log_event(
 ) -> None:
     """Log one event with fields; callers pass no address, token or IP (06 14)."""
     logger.log(level, event, extra={FIELDS_ATTRIBUTE: fields})
+
+
+def _mask(value: object) -> object:
+    if isinstance(value, str):
+        return SECRET_SEGMENT.sub(rf"\g<1>{REDACTED}", value)
+    return value
+
+
+class SecretPathFilter(logging.Filter):
+    """Masks the token segment of an invitation path in message and args (06 14, D12).
+
+    Django logs `request.path` for answers from 400 up (django/utils/log.py log_response) and
+    the development server logs the request line; the filter hangs on django.request and
+    django.server and changes nothing else.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _mask(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_mask(item) for item in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {key: _mask(item) for key, item in record.args.items()}
+        return True
