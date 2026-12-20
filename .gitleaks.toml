@@ -1,0 +1,10 @@
+title = "co2platform gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throwaway superuser password of the CI PostgreSQL service container; the container ends with the job (06 13.5)"
+condition = "AND"
+paths = ['''\.github/workflows/ci\.yml''']
+regexes = ['''ci-throwaway-superuser''']
