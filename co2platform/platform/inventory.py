@@ -19,3 +19,6 @@ ACCOUNT_TABLES: Final = frozenset({"accounts_organization", "accounts_user", "ac
 RLS_TABLES: Final = frozenset({"audit_event"})
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
 INSERT_ONLY_TABLES: Final = frozenset({"audit_event"})
+
+# Spec packages whose tables exist; platform_db migrations and test_db_objects cover exactly these.
+SPEC_PACKAGES: Final = frozenset({"0"})
