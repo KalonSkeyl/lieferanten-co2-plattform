@@ -8,8 +8,11 @@ import pytest
 from django.contrib.auth import authenticate, base_user
 from django.contrib.auth.hashers import make_password
 from django.contrib.sessions.models import Session
+from django.core.exceptions import ValidationError
 from django.test import Client
 
+from co2platform.accounts import forms
+from co2platform.accounts.forms import BREACHED, SetupForm
 from co2platform.accounts.models import User
 from co2platform.accounts.views import LOGIN_FAILED
 from tests import builders
@@ -77,6 +80,8 @@ def test_every_failed_login_shows_the_same_text(
         ("/operator/organizations/?page=2", "/operator/organizations/?page=2"),
         ("/account/logout/", HOME),
         ("https://evil.example/", HOME),
+        ("//evil.example", HOME),
+        ("/\\evil.example", HOME),
     ],
 )
 def test_login_follows_only_a_safe_next(
@@ -137,3 +142,33 @@ def test_a_user_without_a_password_still_costs_one_hash(
     monkeypatch.setattr(base_user, "make_password", counting_make_password)
     assert authenticate(username=operator_admin.email, password=PASSWORD) is None
     assert calls == ["hash"]
+
+
+def test_login_changes_the_session_key(client: Client, operator_admin: User) -> None:
+    # Session fixation: a key known before the login must not survive it.
+    session = client.session
+    session["vorher"] = "1"
+    session.save()
+    before = client.session.session_key
+    assert before
+    post_login(client, operator_admin.email, PASSWORD)
+    assert client.session.session_key != before
+    assert not Session.objects.filter(session_key=before).exists()
+
+
+def test_logout_by_get_is_not_allowed(client: Client, operator_admin: User) -> None:
+    builders.log_in(client, operator_admin)
+    response = client.get("/account/logout/")
+    assert response.status_code == 405
+    assert client.session["_auth_user_id"] == str(operator_admin.pk)
+
+
+def test_a_common_password_gets_the_breached_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The Django list of common passwords decides; the test names no password but fakes its answer.
+    def refuse(password: str, user: object = None, password_validators: object = None) -> None:
+        raise ValidationError("zu gewoehnlich", code="password_too_common")
+
+    monkeypatch.setattr(forms, "validate_password", refuse)
+    form = SetupForm({"display_name": "Name", "password": PASSWORD}, email="a@example.test")
+    assert not form.is_valid()
+    assert form.errors["password"] == [BREACHED]

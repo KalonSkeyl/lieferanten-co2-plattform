@@ -83,6 +83,13 @@ def own(request: HttpRequest, org_id: uuid.UUID) -> HttpResponse:
 def context(request: HttpRequest) -> HttpResponse:
     """Actor of the ContextVar and app.org_id of the database outside acting_as (ML-15 c)."""
     actor = current_actor.get()
+    if request.GET.get("inside") and actor is not None:
+        with acting_as(actor):  # R3-07: the context is set on this connection, then ends
+            return _context_answer(actor)
+    return _context_answer(actor)
+
+
+def _context_answer(actor: Actor | None) -> HttpResponse:
     with connections[APP_ALIAS].cursor() as cursor:
         cursor.execute("SELECT current_setting('app.org_id', true)")
         row = cursor.fetchone()
