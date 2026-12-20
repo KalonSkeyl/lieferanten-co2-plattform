@@ -32,10 +32,16 @@ def walk_data() -> User:
     return builders.active_user(org, role="operator_admin", email="betreiber@example.test")
 
 
+def fill_checked(page: Page, selector: str, value: str) -> None:
+    """Fill a field and prove the text sits in that field before the form is sent."""
+    page.fill(selector, value)
+    expect(page.locator(selector)).to_have_value(value)
+
+
 def log_in(page: Page, base: str, email: str, password: str) -> None:
     page.goto(f"{base}/account/login/")
-    page.fill("#id_email", email)
-    page.fill("#id_password", password)
+    fill_checked(page, "#id_email", email)
+    fill_checked(page, "#id_password", password)
     page.click("#login-submit")
 
 
@@ -59,18 +65,23 @@ def test_ml_17_login_and_reference_cut(
     expect(page.locator(".form-errors")).to_contain_text(LOGIN_FAILED)
     expect(page).to_have_title("Fehler: Anmelden \u2013 CO2-Plattform")
 
-    page.fill("#id_password", PASSWORD)
+    # htmx moves the focus to the `autofocus` field about 20 ms after the swap (defaultSettleDelay),
+    # also after the error text is visible; fill() in between would type into the wrong field.
+    expect(page.locator("#id_email")).to_be_focused()
+    expect(page.locator("#id_email")).to_have_value(walk_data.email)
+    fill_checked(page, "#id_password", PASSWORD)
     page.click("#login-submit")
     expect(page).to_have_url(f"{base}/operator/organizations/")
 
     page.click("text=Lieferant anlegen")
     page.click("#organization-create")
     expect(page.locator(".form-errors")).to_contain_text(services.TEXTS["E_NAME_REQUIRED"])
-    page.fill("#id_name", "Lieferant Browser")
+    expect(page.locator("#id_name")).to_be_focused()
+    fill_checked(page, "#id_name", "Lieferant Browser")
     page.click("#organization-create")
     expect(page).to_have_url(re.compile(r"/operator/organizations/[0-9a-f-]{36}/invite/$"))
 
-    page.fill("#id_email", "neu@example.test")
+    fill_checked(page, "#id_email", "neu@example.test")
     page.click("#invite-submit")
     expect(page.locator("body")).to_contain_text("Einladung an neu@example.test angelegt.")
 
@@ -82,8 +93,8 @@ def test_ml_17_login_and_reference_cut(
 
     page.goto(f"{base}{found.group(0)}")
     expect(page).to_have_url(f"{base}/account/invitations/setup/")
-    page.fill("#id_display_name", "Neue Person")
-    page.fill("#id_password", NEW_PASSWORD)
+    fill_checked(page, "#id_display_name", "Neue Person")
+    fill_checked(page, "#id_password", NEW_PASSWORD)
     page.click("#setup-submit")
     expect(page.locator("body")).to_contain_text("Ihr Zugang ist eingerichtet.")
 
