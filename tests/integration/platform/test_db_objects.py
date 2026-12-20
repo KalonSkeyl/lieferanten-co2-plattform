@@ -9,12 +9,15 @@ import importlib
 import uuid
 
 import pytest
-from django.db import ProgrammingError, connections, transaction
+from django.apps import apps
+from django.db import ProgrammingError, connections, migrations, transaction
+from django.db.migrations.loader import MigrationLoader
 
 from co2platform.accounts.models import Organization
 from co2platform.audit.models import AuditEvent
 from co2platform.platform.db_roles import APP_ALIAS, OWNER_ALIAS
 from co2platform.platform.inventory import RLS_TABLES, SPEC_PACKAGES
+from co2platform.platform.migration_ops import add_check_constraints
 from co2platform.platform.spec import sql as spec_sql
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -263,3 +266,71 @@ def test_stamp_sets_the_value_on_update_and_allows_reset() -> None:
         status="active", deactivated_at=None, deactivation_reason=None
     )
     assert Organization.objects.get(pk=org.pk).deactivated_at is None
+
+
+def test_created_at_cannot_be_changed() -> None:
+    org = Organization.objects.create(kind="supplier", name="Supplier")
+    with pytest.raises(ProgrammingError, match="E_STAMP_FIXED created_at"):
+        Organization.objects.filter(pk=org.pk).update(
+            created_at=dt.datetime(2000, 1, 1, tzinfo=dt.UTC)
+        )
+
+
+def test_update_of_other_columns_keeps_created_at() -> None:
+    org = Organization.objects.create(kind="supplier", name="Supplier")
+    created = Organization.objects.get(pk=org.pk).created_at
+    Organization.objects.filter(pk=org.pk).update(name="x")
+    stored = Organization.objects.get(pk=org.pk)
+    assert (stored.name, stored.created_at) == ("x", created)
+
+
+def test_created_at_cannot_be_changed_even_by_the_owner() -> None:
+    org = Organization.objects.create(kind="supplier", name="Supplier")
+    with (
+        pytest.raises(ProgrammingError, match="E_STAMP_FIXED created_at"),
+        connections[OWNER_ALIAS].cursor() as cursor,
+    ):
+        cursor.execute(
+            "UPDATE public.accounts_organization SET created_at = '2000-01-01 00:00:00+00'"
+            " WHERE id = %s",
+            [org.pk],
+        )
+
+
+def statements(operation: migrations.RunSQL) -> tuple[list[str], list[str]]:
+    forward, backward = operation.sql, operation.reverse_sql
+    assert isinstance(forward, list)
+    assert isinstance(backward, list)
+    assert all(isinstance(statement, str) for statement in [*forward, *backward])
+    return [str(statement) for statement in forward], [str(statement) for statement in backward]
+
+
+def creating_migration_checks(table: str) -> list[tuple[list[str], list[str]]]:
+    """(sql, reverse_sql) of every RunSQL with ADD CONSTRAINT on `table` in the migration that
+    creates the table."""
+    model = next(m for m in apps.get_models() if m._meta.db_table == table)
+    loader = MigrationLoader(None, ignore_no_migrations=True)
+    found: list[tuple[list[str], list[str]]] = []
+    for (app_label, _name), migration in loader.disk_migrations.items():
+        if app_label != model._meta.app_label:
+            continue
+        creates = any(
+            isinstance(op, migrations.CreateModel) and op.name_lower == model._meta.model_name
+            for op in migration.operations
+        )
+        if not creates:
+            continue
+        marker = f"ALTER TABLE public.{table} ADD CONSTRAINT"
+        for op in migration.operations:
+            if isinstance(op, migrations.RunSQL):
+                forward, backward = statements(op)
+                if any(marker in statement for statement in forward):
+                    found.append((forward, backward))
+    return found
+
+
+def test_check_migrations_equal_the_generator() -> None:
+    for table in spec_tables():
+        expected = statements(add_check_constraints(table, spec_sql.check_constraints(table)))
+        wanted = [expected] if expected[0] else []
+        assert creating_migration_checks(table) == wanted, table

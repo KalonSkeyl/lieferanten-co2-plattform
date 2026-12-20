@@ -311,7 +311,9 @@ def immutable_tables(packages: Iterable[str]) -> list[str]:
 def _stamp_trigger(table: str, column: str, kind: str) -> Trigger:
     name = f"co2p_20_stamp_{column}"
     if kind == "a":
-        return Trigger(table, name, "co2p_20_stamp", ("INSERT",), args=(column, "a"))
+        return Trigger(
+            table, name, "co2p_20_stamp", ("INSERT", "UPDATE"), (column,), args=(column, "a")
+        )
     if kind == "u":
         return Trigger(table, name, "co2p_20_stamp", ("INSERT", "UPDATE"), args=(column, "u"))
     reset = ("reset",) if (table, column) in _STAMP_RESET else ()
