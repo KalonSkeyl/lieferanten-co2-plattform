@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+# Secrets and local config
+.env
+.env.*
+!.env.example
+# Runtime data
+var/
+backup/
+staticfiles/
+# Tools
+node_modules/
+playwright-report/
+test-results/
+.DS_Store
