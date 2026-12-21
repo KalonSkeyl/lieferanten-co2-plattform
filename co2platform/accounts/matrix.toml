@@ -154,3 +154,28 @@ operator_member = ["PSUP"]
 title = "Anfrageposition: Liefermenge nachtragen"
 operator_admin = ["QREQ"]
 operator_member = ["QREQ"]
+
+[rows.RZ-48]
+title = "Entwurf mit Materialzeilen ansehen"
+supplier_admin = ["ORG"]
+supplier_member = ["ORG"]
+
+[rows.RZ-49]
+title = "Entwurf per Formular speichern"
+supplier_admin = ["ORG", "EDIT"]
+supplier_member = ["ORG", "EDIT"]
+
+[rows.RZ-51]
+title = "Materialzeile des Entwurfs anlegen, ändern, löschen"
+supplier_admin = ["ORG", "EDIT"]
+supplier_member = ["ORG", "EDIT"]
+
+[rows.RZ-65]
+title = "Standort-Jahres-Datensatz ansehen"
+supplier_admin = ["ORG"]
+supplier_member = ["ORG"]
+
+[rows.RZ-67]
+title = "Standort-Jahres-Datensatz per Formular anlegen oder ändern"
+supplier_admin = ["ORG"]
+supplier_member = ["ORG"]

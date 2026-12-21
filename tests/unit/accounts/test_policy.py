@@ -14,6 +14,10 @@ from co2platform.platform.logging import FIELDS_ATTRIBUTE
 
 INVITE = ("SETUP", "SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF")
 IMPORT_APPLY = ("OWNSTG", "FROM", "NEXP")
+ORG: tuple[str, ...] = ("ORG",)
+ORG_EDIT: tuple[str, ...] = ("ORG", "EDIT")
+SUPPLIERS_ORG = {Role.SUPPLIER_ADMIN: ORG, Role.SUPPLIER_MEMBER: ORG}
+SUPPLIERS_EDIT = {Role.SUPPLIER_ADMIN: ORG_EDIT, Role.SUPPLIER_MEMBER: ORG_EDIT}
 EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-02": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
     "RZ-04": {Role.OPERATOR_ADMIN: ("IMP",), Role.OPERATOR_MEMBER: ("IMP",)},
@@ -59,6 +63,11 @@ EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     },
     "RZ-41": {Role.OPERATOR_ADMIN: ("PSUP",), Role.OPERATOR_MEMBER: ("PSUP",)},
     "RZ-105": {Role.OPERATOR_ADMIN: ("QREQ",), Role.OPERATOR_MEMBER: ("QREQ",)},
+    "RZ-48": SUPPLIERS_ORG,
+    "RZ-49": SUPPLIERS_EDIT,
+    "RZ-51": SUPPLIERS_EDIT,
+    "RZ-65": SUPPLIERS_ORG,
+    "RZ-67": SUPPLIERS_ORG,
 }
 
 

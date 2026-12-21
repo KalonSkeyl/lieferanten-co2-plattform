@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -274,6 +275,12 @@ class Used:
     codes: tuple[Code, ...]
 
 
+def mass_below_part(masses: Iterable[Decimal], weight: Decimal) -> bool:
+    """05 2.6.3: the exact sum of the input masses is below the weight of the part; the one rule
+    of the check point W_HYB_MASS_BELOW_PART, shared with the supplier form (K82-01)."""
+    return exact_sum(list(masses)) < weight
+
+
 def confirmation_points(ds: Dataset, v: DatasetVersion, part: Part) -> tuple[DetailCode, ...]:
     """Check points of 05 2.6.3 that need a confirmation; without confirmations (NB-16) each one
     makes the version DS_INVALID. Order of 2.6.3; the weight of a KGM part is fixed 1 (05 2.4)."""
@@ -288,7 +295,9 @@ def confirmation_points(ds: Dataset, v: DatasetVersion, part: Part) -> tuple[Det
     if v.hybrid is not None and weight is not None:
         free = [ln for ln in lines if not ln.customer_supplied]
         masses = [ln.mass_kg for ln in free if ln.mass_kg is not None]
-        if all(ln.kind is not LineKind.COMPONENT for ln in free) and exact_sum(masses) < weight:
+        if all(ln.kind is not LineKind.COMPONENT for ln in free) and mass_below_part(
+            masses, weight
+        ):
             points.append(
                 DetailCode(code=Code.W_HYB_MASS_BELOW_PART, dataset_id=ds.dataset_id, line_no=None)
             )
