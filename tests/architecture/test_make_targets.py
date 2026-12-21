@@ -35,6 +35,7 @@ TARGETS = {
     "e2e-setup",
     "bootstrap",
     "mail-up",
+    "seed-demo",
 }
 TARGET = re.compile(r"^([a-z][a-z0-9-]*):", re.MULTILINE)
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)", re.MULTILINE)
@@ -181,6 +182,15 @@ def test_bootstrap_target_creates_the_local_operator() -> None:
     output = dry_run("bootstrap", ci=True)
     assert "python manage.py bootstrap_operator" in output
     assert "--email admin@example.test --skip-existing" in output
+
+
+def test_seed_demo_target_fills_the_development_database() -> None:
+    lines = dry_run("seed-demo", ci=False).splitlines()
+    assert lines == [
+        DB_UP,
+        "uv run --env-file .env python manage.py seed_demo --email admin@example.test"
+        " --supplier-email stahl@example.test",
+    ]
 
 
 def test_setup_loads_no_browser_and_creates_no_operator() -> None:

@@ -13,7 +13,7 @@ endif
 
 .PHONY: setup env up down migrate migrations migrations-check fmt fmt-check lint typecheck \
 	lint-imports vendor-check test check check-all audit secrets deploy-check db-reset \
-	run e2e e2e-setup bootstrap mail-up
+	run e2e e2e-setup bootstrap mail-up seed-demo
 
 setup:
 	uv sync --locked
@@ -92,6 +92,9 @@ run: $(DB_UP)
 
 bootstrap: $(DB_UP)
 	$(UV_RUN) python manage.py bootstrap_operator --company-name "Betreiber (lokal)" --email admin@example.test --skip-existing
+
+seed-demo: $(DB_UP)
+	$(UV_RUN) python manage.py seed_demo --email admin@example.test --supplier-email stahl@example.test
 
 e2e-setup:
 	uv run playwright install chromium
