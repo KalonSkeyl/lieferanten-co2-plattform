@@ -154,6 +154,12 @@ def product_no(product_id: uuid.UUID) -> str | None:
     return erp.Product.objects.filter(pk=product_id).values_list("product_no", flat=True).first()
 
 
+def product_id(number: str) -> uuid.UUID | None:
+    """The id of a product by its number (one query); None for an unknown number. The demo
+    generator reads it here instead of through erp.models."""
+    return erp.Product.objects.filter(product_no=number).values_list("pk", flat=True).first()
+
+
 def part_refs(part_nos: Collection[str], cutoff: datetime) -> dict[str, PartRef]:
     """Per part number the highest version recorded up to the cutoff, one query; the run writes
     them into its position rows (Plan P09b D3)."""
