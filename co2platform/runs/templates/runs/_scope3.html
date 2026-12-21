@@ -1,7 +1,7 @@
 <h2>Ergebnis</h2>
 <dl id="scope3-result">
-<dt>Scope 3 Kategorie 1 (eingekaufte Teile)</dt><dd id="scope3-total">{{ page.scope3.total }}</dd>
-<dt>Anteil Lieferantendaten</dt><dd>{{ page.sd_share }}</dd>
+<dt>Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</dt><dd id="scope3-total">{{ page.scope3.total }}</dd>
+<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd>
 <dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd>
 <dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd>
 <dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd>
@@ -11,6 +11,7 @@
 <dt>Einkaufswert der Teile</dt><dd>{{ page.scope3.value_total }}</dd>
 <dt>davon nicht berechenbar</dt><dd>{{ page.scope3.uncaptured }}</dd>
 </dl>
+{% if page.prefill_note %}<p id="run-prefill">{{ page.prefill_note }}</p>{% endif %}
 {% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}
 {% if page.hotspots %}{% include "runs/_hotspots.html" %}{% endif %}
 <h2 id="ranks-title">Lieferanten nach Einkaufswert</h2>

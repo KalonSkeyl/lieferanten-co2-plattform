@@ -27,10 +27,11 @@ from co2platform.platform import limits
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import Conflict, Forbidden
 from co2platform.platform.locks import try_lock_calc_run
-from co2platform.runs import services
+from co2platform.runs import selectors, services
 from co2platform.runs.models import (
     Hotspot,
     PositionResult,
+    ProductResult,
     Run,
     RunEvent,
     RunSnapshot,
@@ -38,7 +39,13 @@ from co2platform.runs.models import (
     SupplierRank,
 )
 from co2platform.runs.results import position_values, scope3_values
-from co2platform.runs.selectors import Comparison, run_comparison, run_page
+from co2platform.runs.selectors import (
+    Comparison,
+    product_result,
+    run_comparison,
+    run_page,
+    scope3_result,
+)
 from co2platform.runs.services import (
     RunNotStarted,
     latest_completed,
@@ -370,9 +377,93 @@ def test_head_and_loader_take_the_reference_year_after_the_lock(
     readings = itertools.chain([1999], itertools.repeat(built.data_year))
     monkeypatch.setattr(services, "_reference_year", lambda: next(readings))
     scope3 = start_scope3_run(admin)
+    readings = itertools.chain([1999], itertools.repeat(built.data_year))
     monkeypatch.setattr(services, "_reference_year", lambda: next(readings))
     product = start_run(admin, built.product_id)
     with acting_as(admin):
         years = [Run.objects.get(pk=r).run_year for r in (scope3, product)]
         copied = [RunSnapshot.objects.get(run_id=r).config["run_year"] for r in (scope3, product)]
     assert years == copied == [built.data_year, built.data_year]
+
+
+def test_head_and_run_copy_of_both_run_types_carry_the_reference_year_of_the_head(
+    demo: tuple[Actor, Demo], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loader takes B from the head instead of forming it again (P09b review R9b-05): a head
+    year other than the one of the clock shows in the run copy, whose config the replay reads."""
+    admin, built = demo
+    other = built.data_year - 1
+    monkeypatch.setattr(services, "_reference_year", lambda: other)
+    scope3 = start_scope3_run(admin)
+    product = start_run(admin, built.product_id)
+    with acting_as(admin):
+        heads = [Run.objects.get(pk=r).run_year for r in (scope3, product)]
+        copied = [RunSnapshot.objects.get(run_id=r).config["run_year"] for r in (scope3, product)]
+    assert heads == copied == [other, other]
+
+
+def test_the_comparison_of_a_product_run_is_the_one_of_its_result_row(
+    demo: tuple[Actor, Demo], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R9b-01: with a product result row `run_comparison` gives `product_comparison(result)`,
+    the figures calc stored with the additional components, not a sum over the positions."""
+    admin, built = demo
+    run_id = start_run(admin, built.product_id)
+    stored = Comparison(
+        Decimal(1), Decimal(2), Decimal(3), Decimal(4), Decimal(5), Decimal(6), None
+    )
+    monkeypatch.setattr(selectors, "product_comparison", lambda result: stored)
+    with acting_as(admin):
+        assert run_comparison(run_id) == stored
+        monkeypatch.undo()
+        real = selectors.product_comparison(ProductResult.objects.get(run_id=run_id))
+        assert run_comparison(run_id) == real
+        assert real is not None
+
+
+def test_the_scope3_result_is_readable_as_raw_values_with_the_head_of_the_run(
+    demo: tuple[Actor, Demo],
+) -> None:
+    """R9b-04 (P10 reads these, not the models): kg, t, shares, B, cutoff and factor set."""
+    admin, built = demo
+    run_id = start_scope3_run(admin)
+    product = start_run(admin, built.product_id)
+    with acting_as(admin):
+        head = Run.objects.get(pk=run_id)
+        found = scope3_result(run_id)
+        nothing = scope3_result(product)
+    assert nothing is None and found is not None
+    assert (found.run_id, found.run_year, found.cutoff, found.factor_set_version_id) == (
+        run_id,
+        head.run_year,
+        head.cutoff,
+        head.factor_set_version_id,
+    )
+    assert (found.scope3_cat1_kg, found.scope3_cat1_t) == (SUM, Decimal("123.097"))
+    assert (found.v_total_eur, found.uncaptured_value_eur) == (Decimal(120100), Decimal(0))
+    assert round(found.sd_share or Decimal(0), 1) == Decimal("48.4")
+    assert found.pds_percent == Decimal(0)
+    assert found.input_lines_total is not None and found.input_lines_prefill_unchanged == 0
+
+
+def test_the_product_result_is_readable_as_raw_values_with_the_head_of_the_run(
+    demo: tuple[Actor, Demo],
+) -> None:
+    """R9b-04: the PCF with its split, shares, B, cutoff, factor set and product of the run."""
+    admin, built = demo
+    run_id = start_run(admin, built.product_id)
+    scope3 = start_scope3_run(admin)
+    with acting_as(admin):
+        head = Run.objects.get(pk=run_id)
+        found = product_result(run_id)
+        nothing = product_result(scope3)
+    assert nothing is None and found is not None
+    assert (found.run_id, found.product_id, found.run_year, found.cutoff) == (
+        run_id,
+        built.product_id,
+        head.run_year,
+        head.cutoff,
+    )
+    assert found.factor_set_version_id == head.factor_set_version_id
+    assert (found.status, round(found.pcf or Decimal(0), 2)) == ("complete", Decimal("54.63"))
+    assert found.pds_percent == Decimal(0)

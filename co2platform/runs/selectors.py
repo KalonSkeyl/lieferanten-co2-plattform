@@ -160,6 +160,76 @@ class Scope3Figures:
 
 
 @dataclass(frozen=True, slots=True)
+class Scope3Values:
+    """The Scope 3 result of a run as raw values with B, cutoff and factor set of the head
+    (P09b review R9b-04; the reader of the dashboard and the report export, P10). A figure the
+    run does not define is None."""
+
+    run_id: uuid.UUID
+    run_year: int
+    cutoff: dt.datetime
+    factor_set_version_id: uuid.UUID
+    scope3_cat1_kg: Decimal | None
+    scope3_cat1_t: Decimal | None
+    v_total_eur: Decimal
+    uncaptured_value_eur: Decimal
+    subset_coverage_parts: Decimal | None
+    subset_coverage_value: Decimal | None
+    subset_complete: bool | None
+    procurement_coverage: Decimal | None
+    sd_share: Decimal | None
+    share_pcf: Decimal | None
+    share_site: Decimal | None
+    share_inputs: Decimal | None
+    est_share: Decimal | None
+    pds_percent: Decimal | None
+    pds_sites_percent: Decimal | None
+    dqr_technological: Decimal | None
+    dqr_geographical: Decimal | None
+    dqr_temporal: Decimal | None
+    older_data_share: Decimal | None
+    data_year_min: int | None
+    data_year_max: int | None
+    input_lines_total: int | None
+    input_lines_prefill_unchanged: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProductValues:
+    """The product result of a run as raw values with B, cutoff, factor set and product of the
+    head (P09b review R9b-04). A figure the run does not define is None."""
+
+    run_id: uuid.UUID
+    product_id: uuid.UUID
+    run_year: int
+    cutoff: dt.datetime
+    factor_set_version_id: uuid.UUID
+    status: str
+    label: str | None
+    pcf: Decimal | None
+    pcf_supplier_pcf: Decimal | None
+    pcf_supplier_site: Decimal | None
+    pcf_supplier_inputs: Decimal | None
+    pcf_line_fallback: Decimal | None
+    pcf_estimated: Decimal | None
+    pcf_additional: Decimal | None
+    sd_share: Decimal | None
+    share_pcf: Decimal | None
+    share_site: Decimal | None
+    share_inputs: Decimal | None
+    est_share: Decimal | None
+    add_share: Decimal | None
+    pds_percent: Decimal | None
+    pds_sites_percent: Decimal | None
+    dqr_technological: Decimal | None
+    dqr_geographical: Decimal | None
+    dqr_temporal: Decimal | None
+    product_mass: Decimal | None
+    input_lines_total: int | None
+    input_lines_prefill_unchanged: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class RunListRow:
     run_id: uuid.UUID
     started: dt.datetime
@@ -195,6 +265,7 @@ class RunPage:
     sd_pcf: str = PLACEHOLDER
     sd_site: str = PLACEHOLDER
     sd_inputs: str = PLACEHOLDER
+    prefill_note: str | None = None
     comparison: tuple[tuple[str, str], ...] = ()
     hotspots: tuple[HotspotTable, ...] = ()
     positions: tuple[PositionRow, ...] = ()
@@ -217,6 +288,17 @@ def _percent(value: Decimal | None) -> str:
 def _kg(value: Decimal | None) -> str:
     """kg CO2e with two places (05 11.5); a dash for a value that does not exist."""
     return PLACEHOLDER if value is None else str(_number(value, 2))
+
+
+def _prefill_note(metrics: Mapping[str, Any]) -> str | None:
+    """05 8.9: "{k} von {n} Einsatzzeilen ..." under the supplier data share, only at k > 0."""
+    unchanged = metrics.get("input_lines_prefill_unchanged")
+    if not unchanged:
+        return None
+    return (
+        f"{unchanged} von {metrics['input_lines_total']} Einsatzzeilen der Lieferantenangaben"
+        " sind unverändert bestätigte Vorbelegungen"
+    )
 
 
 def _failure(
@@ -280,7 +362,12 @@ def comparison_rows(values: Comparison, total: str = "PCF") -> tuple[tuple[str, 
 def run_comparison(run_id: uuid.UUID) -> Comparison | None:
     """05 6.5 per run from the stored positions (Plan P09b D8): V = sum V_k, F = sum F_k,
     P = sum E_k over the calculable positions, delta = P - F - V, split by data origin;
-    delta_rel = DIV_4(100 x delta, V). None without a calculable position. Inside acting_as."""
+    delta_rel = DIV_4(100 x delta, V). None without a calculable position. A product run has a
+    result row and gives `product_comparison` of it, as the page does, so that additional
+    components count the same everywhere (P09b review R9b-01). Inside acting_as."""
+    result = ProductResult.objects.filter(run_id=run_id).first()
+    if result is not None:
+        return product_comparison(result)
     rows = list(
         PositionResult.objects.filter(run_id=run_id)
         .exclude(data_origin="not_calculable")
@@ -346,6 +433,92 @@ def product_comparison(result: ProductResult) -> Comparison | None:
         delta_pcf=_metric(metrics, "delta_pcf"),
         delta_hybrid=_metric(metrics, "delta_hybrid"),
         delta_rel=None if rel is None else Decimal(rel),
+    )
+
+
+def _optional(value: Any) -> Decimal | None:
+    return None if value is None else Decimal(value)
+
+
+def _count(value: Any) -> int | None:
+    return None if value is None else int(value)
+
+
+def scope3_result(run_id: uuid.UUID) -> Scope3Values | None:
+    """The Scope 3 result of a run as raw values; None for a run without one (a product run, a
+    failed or an unknown run). Inside acting_as."""
+    row = Scope3Result.objects.filter(run_id=run_id).select_related("run").first()
+    if row is None:
+        return None
+    report = row.report
+    return Scope3Values(
+        run_id=run_id,
+        run_year=row.run.run_year,
+        cutoff=row.run.cutoff,
+        factor_set_version_id=row.run.factor_set_version_id,
+        scope3_cat1_kg=row.scope3_cat1_kg,
+        scope3_cat1_t=_optional(report.get("t")),
+        v_total_eur=row.v_total_eur,
+        uncaptured_value_eur=row.uncaptured_value_eur,
+        subset_coverage_parts=row.subset_coverage_parts,
+        subset_coverage_value=row.subset_coverage_value,
+        subset_complete=row.subset_complete,
+        procurement_coverage=row.procurement_coverage,
+        sd_share=row.sd_share,
+        share_pcf=_optional(report.get("share_pcf")),
+        share_site=_optional(report.get("share_site")),
+        share_inputs=_optional(report.get("share_inputs")),
+        est_share=row.est_share,
+        pds_percent=row.pds_percent,
+        pds_sites_percent=row.pds_sites_percent,
+        dqr_technological=row.dqr_technological,
+        dqr_geographical=row.dqr_geographical,
+        dqr_temporal=row.dqr_temporal,
+        older_data_share=row.older_data_share,
+        data_year_min=row.data_year_min,
+        data_year_max=row.data_year_max,
+        input_lines_total=_count(report.get("input_lines_total")),
+        input_lines_prefill_unchanged=_count(report.get("input_lines_prefill_unchanged")),
+    )
+
+
+def product_result(run_id: uuid.UUID) -> ProductValues | None:
+    """The product result of a run as raw values; None for a run without one (a Scope 3 run, a
+    failed or an unknown run). A result of status not_calculable has no figures. Inside
+    acting_as."""
+    row = ProductResult.objects.filter(run_id=run_id).select_related("run").first()
+    if row is None:
+        return None
+    metrics = row.metrics
+    return ProductValues(
+        run_id=run_id,
+        product_id=row.product_id,
+        run_year=row.run.run_year,
+        cutoff=row.run.cutoff,
+        factor_set_version_id=row.run.factor_set_version_id,
+        status=row.status,
+        label=row.label,
+        pcf=row.pcf,
+        pcf_supplier_pcf=row.pcf_supplier_pcf,
+        pcf_supplier_site=row.pcf_supplier_site,
+        pcf_supplier_inputs=row.pcf_supplier_inputs,
+        pcf_line_fallback=row.pcf_line_fallback,
+        pcf_estimated=row.pcf_estimated,
+        pcf_additional=row.pcf_additional,
+        sd_share=row.sd_share,
+        share_pcf=_optional(metrics.get("share_pcf")),
+        share_site=_optional(metrics.get("share_site")),
+        share_inputs=_optional(metrics.get("share_inputs")),
+        est_share=row.est_share,
+        add_share=row.add_share,
+        pds_percent=row.pds_percent,
+        pds_sites_percent=row.pds_sites_percent,
+        dqr_technological=row.dqr_technological,
+        dqr_geographical=row.dqr_geographical,
+        dqr_temporal=row.dqr_temporal,
+        product_mass=row.product_mass,
+        input_lines_total=_count(metrics.get("input_lines_total")),
+        input_lines_prefill_unchanged=_count(metrics.get("input_lines_prefill_unchanged")),
     )
 
 
@@ -471,6 +644,7 @@ def scope3_page(
         sd_pcf=_metric_percent(result.report, "share_pcf"),
         sd_site=_metric_percent(result.report, "share_site"),
         sd_inputs=_metric_percent(result.report, "share_inputs"),
+        prefill_note=_prefill_note(result.report),
         comparison=() if comparison is None else comparison_rows(comparison, SCOPE3_SUBJECT),
         hotspots=()
         if total is None
@@ -530,6 +704,7 @@ def result_page(
         sd_pcf=_metric_percent(result.metrics, "share_pcf"),
         sd_site=_metric_percent(result.metrics, "share_site"),
         sd_inputs=_metric_percent(result.metrics, "share_inputs"),
+        prefill_note=_prefill_note(result.metrics),
         comparison=() if comparison is None else comparison_rows(comparison),
         hotspots=()
         if result.pcf is None

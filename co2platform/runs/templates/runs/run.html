@@ -17,11 +17,12 @@
 <dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd>
 <dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd>
 <dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd>
-<dt>Anteil Lieferantendaten</dt><dd>{{ page.sd_share }}</dd>
+<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd>
 <dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd>
 <dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd>
 <dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd>{% endif %}
 </dl>
+{% if page.prefill_note %}<p id="run-prefill">{{ page.prefill_note }}</p>{% endif %}
 {% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}
 {% if page.hotspots %}{% include "runs/_hotspots.html" %}{% endif %}
 {% if page.positions %}{% include "runs/_positions.html" %}{% endif %}

@@ -206,8 +206,8 @@ def _audit(actor: Actor, run: Run, status: str, code: str | None) -> None:
 def _t1(actor: Actor, head: Run) -> dt.datetime | None:
     """Try-lock first, up to three retries after 200 ms; then the head, whose cutoff the
     database stamps (co2p_20) and T1 reads back, and `started`. None if the lock stays taken.
-    B of the head is read after the lock, a few milliseconds before the stamp the loader derives
-    its B from, so that head and loader name the same year (P09b review K86-06)."""
+    B of the head is read after the lock (P09b review K86-06); the loader takes it from the head
+    (R9b-05), so that head and run copy name the same year."""
     with acting_as(actor):
         for attempt in range(TRY_LOCK_RETRIES + 1):
             if try_lock_calc_run():
@@ -363,7 +363,9 @@ def start_run(
     head, cutoff = _open_run(actor, start, batch_id)
     exceeded = budget(head.time_budget_s, monotonic)
     with acting_as(actor):
-        loaded = load_product_input(number, cutoff, start.factor_set_version_id, start.settings)
+        loaded = load_product_input(
+            number, cutoff, start.factor_set_version_id, start.settings, head.run_year
+        )
     if loaded is None:
         _t3(actor, head, Code.RUN_INVALID_INPUT.value, detail=f"product {number}")
         return head.pk
@@ -387,7 +389,9 @@ def start_scope3_run(actor: Actor) -> uuid.UUID:
     head, cutoff = _open_run(actor, start, None)
     exceeded = budget(head.time_budget_s, monotonic)
     with acting_as(actor):
-        loaded = load_scope3_input(cutoff, start.factor_set_version_id, start.settings)
+        loaded = load_scope3_input(
+            cutoff, start.factor_set_version_id, start.settings, head.run_year
+        )
     result = calculate_scope3(loaded.inputs, loaded.params, budget_exceeded=exceeded)
     if isinstance(result, RunFailure):
         _t3(actor, head, result.code.value, result.checkpoint)

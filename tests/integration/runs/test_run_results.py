@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from django.db.models import Sum
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 
@@ -17,7 +18,7 @@ from co2platform.accounts.models import User
 from co2platform.calc.types import ProductResult as CalcResult
 from co2platform.erp.models import Part
 from co2platform.platform.access import acting_as
-from co2platform.runs.models import Hotspot, PositionResult, ProductResult
+from co2platform.runs.models import Hotspot, PositionResult, ProductResult, Scope3Result
 from co2platform.runs.results import PRODUCT_DIMENSIONS, position_values
 from co2platform.runs.selectors import (
     Comparison,
@@ -26,6 +27,7 @@ from co2platform.runs.selectors import (
     hotspot_tables,
     reasons,
     result_page,
+    scope3_page,
 )
 from co2platform.runs.services import replay, start_run
 from co2platform.suppliers.entry import save_site_year
@@ -214,7 +216,7 @@ def test_the_run_page_breaks_the_supplier_data_share_down_by_source(
     log_in(client, User.objects.get(pk=world.admin.user_id))
     run_id = start_run(world.admin, product_id(world))
     page = client.get(reverse("runs:run", args=[run_id])).content.decode()
-    assert "<dt>Anteil Lieferantendaten</dt><dd>45,1 %</dd>" in page
+    assert "<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>45,1 %</dd>" in page
     assert "<dt>davon Lieferanten-PCF</dt><dd>0,0 %</dd>" in page
     assert (
         "<dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>14,7 %</dd>"
@@ -283,3 +285,84 @@ def test_kg_values_have_a_decimal_comma_and_a_point_between_thousands() -> None:
         ),
     )
     assert page.pcf == "1.234.567,89"
+
+
+def test_the_rest_row_of_a_hotspot_table_sums_up_the_groups_beyond_n() -> None:
+    """05 8.7 display with n = 2: the two largest groups and "Übrige (2)" with the remaining
+    15 + 5 = 20 of 100; the shown values add up to the total."""
+    rows = [
+        Hotspot(
+            dimension="material",
+            rank=rank,
+            group_key=key,
+            boundary="M",
+            e=Decimal(e),
+            share=Decimal(e),
+            cum=Decimal(cum),
+            pareto80=cum <= 80,
+        )
+        for rank, key, e, cum in (
+            (1, "steel_unalloyed", 50, 50),
+            (2, "aluminium_primary", 30, 80),
+            (3, "copper_primary", 15, 95),
+            (4, "zinc", 5, 100),
+        )
+    ]
+    (table,) = hotspot_tables(rows, Decimal(100), 2, ("material",), {})
+    assert [(r.key, r.value, r.share, r.cum, r.pareto80) for r in table.rows] == [
+        ("steel_unalloyed", "50,00", "50,0 %", "50,0 %", "ja"),
+        ("aluminium_primary", "30,00", "30,0 %", "80,0 %", "ja"),
+        ("Übrige (2)", "20,00", "20,0 %", "100,0 %", "nein"),
+    ]
+
+
+def test_a_run_page_names_the_unchanged_confirmed_prefills_only_above_zero() -> None:
+    """03 I.5 Nr. 3, 05 8.9: "{k} von {n} Einsatzzeilen ..." under the supplier data share of a
+    product run and of a Scope 3 run; nothing at k = 0 (nor for a run without the counts)."""
+    note = "2 von 5 Einsatzzeilen der Lieferantenangaben sind unverändert bestätigte Vorbelegungen"
+    counts = {"input_lines_total": 5, "input_lines_prefill_unchanged": 2}
+    product = ProductResult(status="complete", pcf=Decimal(10), main_codes=[], metrics={**counts})
+    scope3 = Scope3Result(
+        scope3_cat1_kg=Decimal(10),
+        v_total_eur=Decimal(0),
+        uncaptured_value_eur=Decimal(0),
+        top_n_complete=0,
+        report={**counts},
+        internal={},
+    )
+    on_product = result_page(blank_page(), product)
+    on_scope3 = scope3_page(blank_page(), scope3, (), (), (), hotspot_n=5, names={})
+    assert note in render_to_string("runs/run.html", {"page": on_product})
+    assert note in render_to_string("runs/run.html", {"page": on_scope3})
+    zero = {"input_lines_total": 5, "input_lines_prefill_unchanged": 0}
+    quiet_product = result_page(
+        blank_page(),
+        ProductResult(status="complete", pcf=Decimal(10), main_codes=[], metrics=zero),
+    )
+    quiet_scope3 = scope3_page(
+        blank_page(),
+        Scope3Result(
+            scope3_cat1_kg=Decimal(10),
+            v_total_eur=Decimal(0),
+            uncaptured_value_eur=Decimal(0),
+            top_n_complete=0,
+            report=zero,
+            internal={},
+        ),
+        (),
+        (),
+        (),
+        hotspot_n=5,
+        names={},
+    )
+    for page in (
+        quiet_product,
+        quiet_scope3,
+        result_page(
+            blank_page(),
+            ProductResult(status="complete", pcf=Decimal(10), main_codes=[], metrics={}),
+        ),
+    ):
+        assert "unverändert bestätigte Vorbelegungen" not in render_to_string(
+            "runs/run.html", {"page": page}
+        )

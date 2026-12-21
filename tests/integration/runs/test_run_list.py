@@ -73,9 +73,12 @@ def test_the_scope3_page_shows_sum_shares_comparison_hotspots_and_ranking(
     run_id = start_scope3(client)
     page = client.get(reverse("runs:run", args=[run_id])).content.decode()
     assert "<h1>Berechnung Scope 3</h1>" in page
-    assert '<dd id="scope3-total">123.097,00 kg CO2e</dd>' in page
+    assert (
+        "<dt>Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</dt>"  # noqa: RUF001
+        '<dd id="scope3-total">123.097,00 kg CO2e</dd>'
+    ) in page
     assert '<dd id="run-pds">0,0 %</dd>' in page
-    assert "<dt>Anteil Lieferantendaten</dt><dd>48,4 %</dd>" in page
+    assert "<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>48,4 %</dd>" in page
     # 05 8.2: 0 + site 19 200 / 123 097 = 15.6 % + inputs 40 392 / 123 097 = 32.8 % (steel 10.2 kg)
     assert "<dt>davon Lieferanten-PCF</dt><dd>0,0 %</dd>" in page
     assert (

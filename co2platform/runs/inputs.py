@@ -53,11 +53,14 @@ class LoadedScope3:
     site_year_version_ids: tuple[uuid.UUID, ...]
 
 
-def run_parameters(cutoff: datetime, settings: Settings) -> RunParameters:
-    """05 2.13: cutoff_date is the date of the cutoff in Europe/Berlin, B = its year - 1."""
+def run_parameters(
+    cutoff: datetime, settings: Settings, run_year: int | None = None
+) -> RunParameters:
+    """05 2.13: cutoff_date is the date of the cutoff in Europe/Berlin, B = its year - 1; a run
+    passes the B of its head, so that head and copy name the same year (P09b review R9b-05)."""
     cutoff_date = cutoff.astimezone(BERLIN).date()
     return RunParameters(
-        run_year=cutoff_date.year - 1,
+        run_year=cutoff_date.year - 1 if run_year is None else run_year,
         cutoff=cutoff,
         cutoff_date=cutoff_date,
         default_country=settings.default_country,
@@ -67,27 +70,35 @@ def run_parameters(cutoff: datetime, settings: Settings) -> RunParameters:
 
 
 def load_product_input(
-    product_no: str, cutoff: datetime, factor_set_version_id: uuid.UUID, settings: Settings
+    product_no: str,
+    cutoff: datetime,
+    factor_set_version_id: uuid.UUID,
+    settings: Settings,
+    run_year: int | None = None,
 ) -> LoadedInput | None:
-    """None if the product has no live version at the cutoff."""
+    """None if the product has no live version at the cutoff; `run_year` is B of the head."""
     erp = product_inputs(product_no, cutoff)
     if erp is None:
         return None
     master, datasets = _master(erp.parts, cutoff, factor_set_version_id)
     return LoadedInput(
         inputs=ProductRunInput(product=erp.product, boms=erp.boms, master=master),
-        params=run_parameters(cutoff, settings),
+        params=run_parameters(cutoff, settings, run_year),
         dataset_version_ids=datasets.dataset_version_ids,
         site_year_version_ids=datasets.site_year_version_ids,
     )
 
 
 def load_scope3_input(
-    cutoff: datetime, factor_set_version_id: uuid.UUID, settings: Settings
+    cutoff: datetime,
+    factor_set_version_id: uuid.UUID,
+    settings: Settings,
+    run_year: int | None = None,
 ) -> LoadedScope3:
-    """05 9.1: the purchases of B with their parts and all BOMs read once (collecting loader,
-    P09a review rule 2), then datasets, factors and suppliers as for a product run."""
-    params = run_parameters(cutoff, settings)
+    """05 9.1: the purchases of B (`run_year` of the head) with their parts and all BOMs read
+    once (collecting loader, P09a review rule 2), then datasets, factors and suppliers as for a
+    product run."""
+    params = run_parameters(cutoff, settings, run_year)
     erp = purchase_inputs(params.run_year, cutoff)
     master, datasets = _master(erp.parts, cutoff, factor_set_version_id)
     return LoadedScope3(

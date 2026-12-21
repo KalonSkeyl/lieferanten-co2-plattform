@@ -132,6 +132,13 @@ protected_modules = ["co2platform.audit.models"]
 allowed_importers = ["co2platform.audit"]
 
 [[tool.importlinter.contracts]]
+id = "runs-internals"
+name = "Only runs imports its models (06 5.4)"
+type = "protected"
+protected_modules = ["co2platform.runs.models"]
+allowed_importers = ["co2platform.runs"]
+
+[[tool.importlinter.contracts]]
 id = "staging-internals"
 name = "Only platform.staging touches the import staging (06 10.4)"
 type = "protected"
