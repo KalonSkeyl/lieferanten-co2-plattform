@@ -64,6 +64,10 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "suppliers_version_line": APPEND,
     "suppliers_site_year": frozenset({"SELECT", "INSERT", "DELETE"}),
     "suppliers_site_year_version": APPEND,
+    "runs_run": APPEND,
+    "runs_run_event": APPEND,
+    "runs_run_snapshot": APPEND,
+    "runs_product_result": APPEND,
     **PROBE_GRANTS,
 }
 # Column rights of 04 (column `rechte`, "U (…)") on tables without UPDATE on the whole table.
