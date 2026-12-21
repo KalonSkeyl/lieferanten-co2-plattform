@@ -37,6 +37,9 @@ TEXTS: Final[Mapping[str, str]] = {
     "CSV_HEADER_MISSING_COLUMN": "Die Spalte \u201a{name}' fehlt.",
     "CSV_HEADER_DUPLICATE": "Die Spalte \u201a{name}' kommt zweimal vor.",
     "H_CSV_UNKNOWN_COLUMN": "Spalte \u201a{name}' ist unbekannt und wird ignoriert.",
+    "H_CSV_OPTIONAL_COLUMN_ABSENT": (
+        "Spalte \u201a{name}' fehlt; gespeicherte Werte bleiben unverändert."
+    ),
     "CSV_NO_DATA_ROWS": "Die Datei enthält nur die Kopfzeile und keine Daten.",
     "CSV_COLUMN_COUNT": "Dateizeile {n} hat {x} Felder, erwartet sind {y}.",
     "CSV_TOO_LARGE": (
@@ -165,8 +168,12 @@ def read_table(
     delimiters: str,
     max_bytes: int,
     max_rows: int,
+    optional: Sequence[str] = (),
 ) -> CsvTable:
-    """Rows keyed by the known columns (lower case, trimmed); a file error leaves no rows."""
+    """Rows keyed by the known columns (lower case, trimmed); a file error leaves no rows.
+
+    A column in `optional` may be absent from the header (GR-10 Nr. 11): a hint, and its rows
+    carry no cell for it, so the caller keeps the stored values."""
     too_large = finding("CSV_TOO_LARGE", limit=f"{max_bytes // 1_000_000} MB", rows=max_rows)
     if len(content) > max_bytes:
         return CsvTable((), (too_large,))
@@ -194,10 +201,16 @@ def read_table(
     ] + [
         finding("CSV_HEADER_MISSING_COLUMN", line=1, column=name, name=name)
         for name in columns
-        if name not in header
+        if name not in header and name not in optional
     ]
     if problems:
         return CsvTable((), (*hints, *problems))
+    hints += [
+        finding("H_CSV_OPTIONAL_COLUMN_ABSENT", line=1, column=name, name=name)
+        for name in columns
+        if name not in header
+    ]
+    columns = [name for name in columns if name in header]
     hints += [
         finding("H_CSV_UNKNOWN_COLUMN", line=1, column=name, name=name)
         for name in header

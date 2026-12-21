@@ -33,6 +33,11 @@ CSV_FIELD_MAX_CHARS: Final = 65_536
 IMPORT_MAX_VIOLATIONS: Final = 1_000
 FACTOR_IMPORT_MAX_BYTES: Final = 2_000_000
 FACTOR_IMPORT_MAX_ROWS: Final = 5_000
+# parts.csv and bom.csv are staged together in one upload of at most 10 MB (CHECK of
+# platform_staged_upload), so both files share one byte limit (Plan P06b D5).
+ERP_IMPORT_MAX_BYTES: Final = 9_999_000
+ERP_PARTS_MAX_ROWS: Final = 50_000
+ERP_BOM_MAX_ROWS: Final = 50_000
 IMPORT_PREVIEW_TTL: Final = timedelta(minutes=60)
 LOCK_TIMEOUT_IMPORT: Final = timedelta(seconds=30)
 FACTOR_LIST_MAX: Final = 500

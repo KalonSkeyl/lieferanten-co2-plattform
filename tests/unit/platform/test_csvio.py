@@ -183,3 +183,31 @@ def test_r6a_02_nul_in_the_cp1252_text_is_refused() -> None:
     table = read(b"a;b\r\n1;\xe4\x00")
     assert table.rows == ()
     assert codes(table) == ["CSV_ENCODING"]
+
+
+def test_gr_10_11_an_absent_optional_column_is_a_hint_and_not_in_the_cells() -> None:
+    table = read_table(
+        b"a;b\r\n1;2\r\n",
+        columns=("a", "b", "c"),
+        optional=("c",),
+        delimiters=";",
+        max_bytes=200,
+        max_rows=5,
+    )
+    assert [dict(row.cells) for row in table.rows] == [{"a": "1", "b": "2"}]
+    assert codes(table) == ["H_CSV_OPTIONAL_COLUMN_ABSENT"]
+    assert (
+        table.findings[0].text == "Spalte \u201ac' fehlt; gespeicherte Werte bleiben unverändert."
+    )
+
+
+def test_a_missing_required_column_stays_an_error_next_to_optional_ones() -> None:
+    table = read_table(
+        b"b;c\r\n1;2\r\n",
+        columns=("a", "b", "c"),
+        optional=("c",),
+        delimiters=";",
+        max_bytes=200,
+        max_rows=5,
+    )
+    assert codes(table) == ["CSV_HEADER_MISSING_COLUMN"]
