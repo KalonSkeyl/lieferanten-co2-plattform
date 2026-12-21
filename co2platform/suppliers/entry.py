@@ -600,6 +600,19 @@ def _store(
     return seen + 1
 
 
+def write_draft(
+    actor: Actor, item: DataRequestItem, content: dict[str, object], *, seen: int | None
+) -> int:
+    """The draft of the CSV import (Plan P07b D1): the store of the form after its last step.
+    The caller holds the import lock; `seen` is the change number its check read (0: no draft),
+    so a draft saved since refuses with E_CONCURRENT_UPDATE; None (force) takes the stored one."""
+    draft = DatasetDraft.objects.filter(data_request_item=item).first()
+    if seen is None:
+        seen = 0 if draft is None else draft.lock_version
+    steps = steps_of(str(content.get("entry_path", "")))
+    return _store(actor, item, draft, content, seen, steps[-1])
+
+
 def _dataset(actor: Actor, item: DataRequestItem) -> uuid.UUID:
     """SR-02, 03 E.3: the first save with a path finds or creates the dataset; a run reads
     datasets, so the writer takes the shared input lock first (06 6.5 Regel 3)."""

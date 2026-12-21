@@ -194,3 +194,8 @@ supplier_member = ["ORG", "OPEN"]
 title = "Entwurf per CSV-Datei prüfen lassen"
 supplier_admin = ["ORG", "EDIT"]
 supplier_member = ["ORG", "EDIT"]
+
+[rows.RZ-102]
+title = "Lieferanten-Import übernehmen oder verwerfen"
+supplier_admin = ["OWNSTG", "FROM", "NEXP"]
+supplier_member = ["OWNSTG", "FROM", "NEXP"]

@@ -1,7 +1,9 @@
 """Supplier CSV of 03 F (Vorlage 2 "Rechenhilfe", Plan P07b D4) in the two stages of 06 10.4.
 
 check_supplier_csv reads the file, checks every part with the functions of the form
-(suppliers.fields: clean_*, check_share, check_draft; Plan P07b D1) and stages it. The planned
+(suppliers.fields: clean_*, check_share, check_draft; Plan P07b D1) and stages it;
+apply_supplier_csv checks it again and writes all drafts or none through the store of the form
+(entry.write_draft); discard_supplier_csv drops it. The planned
 draft of a part is the document the form would store after "Weiter" on every step; the form's
 codes keep their texts and get the names of 03 CT-F (CSV_CODES, Plan P07b D3). Lock order:
 SUPPLIER_IMPORT of the request first (06 10.5), the shared calc input lock and the organization
@@ -19,6 +21,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
+from co2platform.accounts import services as accounts
 from co2platform.accounts.policy import authorize
 from co2platform.audit import api as audit
 from co2platform.calc.allocation import Allocation, AllocationKey
@@ -26,13 +29,14 @@ from co2platform.factors.catalog import material_choices
 from co2platform.platform import csvio, limits, staging
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.csvio import CsvRow, CsvTable, Finding, capped, finding
-from co2platform.platform.errors import Conflict
-from co2platform.platform.locks import LockNamespace, lock_exclusive
+from co2platform.platform.errors import Conflict, NotFound
+from co2platform.platform.locks import LockNamespace, lock_calc_inputs_shared, lock_exclusive
 from co2platform.suppliers.entry import (
     in_review,
     other_allocations,
     request_of,
     site_values,
+    write_draft,
 )
 from co2platform.suppliers.fields import (
     LINES_MAX,
@@ -93,6 +97,18 @@ TEXTS: Final[Mapping[str, str]] = {
     "H_EXAMPLE_ROW_IGNORED": "Beispielzeile übersprungen.",
     "H_ROW_EMPTY_SKIPPED": "Für dieses Teil ist nichts eingetragen. Es bleibt offen.",
     "ANF_CLOSED": "Diese Datenanfrage ist nicht mehr offen.",
+    "E_STATUS_CHANGED": (
+        "Diese Aktion ist im Status \u201a{status}' nicht möglich. Laden Sie die Seite neu."
+    ),
+    "IMP_STALE": "Seit der Prüfung haben sich die Daten geändert. Laden Sie die Datei erneut hoch.",
+    "IMP_DRAFT_CHANGED": (
+        "Seit der Prüfung wurden die Entwürfe von {n} Teilen geändert: {parts}. Übernehmen Sie"
+        " die Datei trotzdem, ersetzt sie diese Änderungen."
+    ),
+    "IMP_DRAFT_CHANGED_ONE": (
+        "Seit der Prüfung wurde der Entwurf von 1 Teil geändert: {parts}. Übernehmen Sie die"
+        " Datei trotzdem, ersetzt sie diese Änderung."
+    ),
 }
 # The codes of the form as the CSV report names them (03 CT-F); a finding that only warns in
 # the form is a hint (H_) in the CSV, so the file can be applied (Plan P07b D3).
@@ -161,6 +177,15 @@ class Checked:
                 for p in self.plans
             ],
         }
+
+
+@dataclass(frozen=True, slots=True)
+class Applied:
+    """Outcome of stage 2; code is None on success, else the report or refusal to show."""
+
+    state: str
+    code: str | None = None
+    findings: tuple[Finding, ...] = ()
 
 
 @dataclass(slots=True)
@@ -604,3 +629,117 @@ def check_supplier_csv(actor: Actor, request_id: uuid.UUID, upload: Upload) -> u
         )
         _audit(actor, log.import_id, "Prüfung", accepted=not checked.errors)
     return log.import_id
+
+
+def latest_log(import_id: uuid.UUID) -> ImportLog | None:
+    return ImportLog.objects.filter(import_id=import_id, kind=KIND).order_by("-version").first()
+
+
+def own_import(actor: Actor, import_id: uuid.UUID) -> ImportLog:
+    """OWNSTG: only the user who checked the file sees the import (F02-43); else 404."""
+    log = latest_log(import_id)
+    if log is None or log.recorded_by_id != actor.user_id:
+        raise NotFound()
+    return log
+
+
+def from_validated(log: ImportLog) -> None:
+    """FROM: apply and discard only from validated (02 FROM; invalid is final)."""
+    if log.state != "validated":
+        text = TEXTS["E_STATUS_CHANGED"].format(status=STATE_LABELS[log.state])
+        raise Conflict("E_STATUS_CHANGED", text=text)
+
+
+def next_log(log: ImportLog, state: str, user_id: uuid.UUID) -> ImportLog:
+    return ImportLog.objects.create(
+        supplier_org_id=log.supplier_org_id,
+        import_id=log.import_id,
+        version=log.version + 1,
+        kind=log.kind,
+        state=state,
+        staged_upload_id=log.staged_upload_id,
+        file_name=log.file_name,
+        file_size=log.file_size,
+        row_count=log.row_count,
+        sha256=log.sha256,
+        fingerprint=log.fingerprint,
+        previous_applied_import_id=log.previous_applied_import_id,
+        counts=log.counts,
+        report=log.report,
+        recorded_by_id=user_id,
+    )
+
+
+def _locked(actor: Actor, import_id: uuid.UUID) -> ImportLog:
+    """The import under the lock of its request (06 10.5), still validated."""
+    log = own_import(actor, import_id)
+    from_validated(log)
+    lock_exclusive(LockNamespace.SUPPLIER_IMPORT, uuid.UUID(str(log.counts["request_id"])))
+    log = own_import(actor, import_id)
+    from_validated(log)
+    return log
+
+
+def _expire(actor: Actor, log: ImportLog) -> Applied:
+    next_log(log, "expired", actor.user_id)
+    staging.discard(log.staged_upload_id)
+    _audit(actor, log.import_id, "Übernahme", accepted=False)
+    return Applied("expired", "IMP_STALE")
+
+
+def _changed_drafts(log: ImportLog, checked: Checked) -> Finding | None:
+    """IMP_DRAFT_CHANGED: drafts saved since the check (GR-06); "Trotzdem übernehmen" = force."""
+    seen = {
+        str(part["item_id"]): part["lock_version"]
+        for part in log.counts.get("parts", [])
+        if isinstance(part, dict)
+    }
+    changed = [p.part_no for p in checked.plans if seen.get(str(p.item_id)) != p.lock_version]
+    if not changed:
+        return None
+    code = "IMP_DRAFT_CHANGED_ONE" if len(changed) == 1 else "IMP_DRAFT_CHANGED"
+    text = TEXTS[code].format(n=len(changed), parts=", ".join(changed))
+    return Finding(0, "", "", "IMP_DRAFT_CHANGED", text)
+
+
+def apply_supplier_csv(actor: Actor, import_id: uuid.UUID, *, force: bool = False) -> Applied:
+    """Stage 2 (RZ-102, OWNSTG FROM NEXP): check again, then write every planned draft or none.
+    Lock order: SUPPLIER_IMPORT of the request, calc inputs shared, the organization (06 6.5,
+    P07a rule 7: whoever changes shares holds the organization)."""
+    authorize(actor, "RZ-102")
+    with acting_as(actor):
+        log = _locked(actor, import_id)
+        upload = staging.load(log.staged_upload_id, KIND)
+        if upload is None or upload.expired:
+            return _expire(actor, log)
+        request = request_of(uuid.UUID(str(log.counts["request_id"])))
+        _open(request)
+        lock_calc_inputs_shared()
+        accounts.lock_supplier_org(actor.org_id)
+        checked = check_rows(request, read(upload.content))
+        if checked.errors:
+            _audit(actor, log.import_id, "Übernahme", accepted=False)
+            return Applied("validated", "E_INVALID", tuple(capped(checked.findings)))
+        if checked.fingerprint() != bytes(log.fingerprint or b""):
+            return _expire(actor, log)
+        changed = _changed_drafts(log, checked)
+        if changed is not None and not force:
+            return Applied("validated", "IMP_DRAFT_CHANGED", (changed,))
+        items = DataRequestItem.objects.in_bulk([p.item_id for p in checked.plans])
+        for plan in checked.plans:
+            seen = None if force else plan.lock_version
+            write_draft(actor, items[plan.item_id], plan.content, seen=seen)
+        state = "applied" if checked.plans else "applied_no_changes"
+        next_log(log, state, actor.user_id)
+        staging.discard(log.staged_upload_id)
+        _audit(actor, log.import_id, "Übernahme", accepted=True)
+    return Applied(state)
+
+
+def discard_supplier_csv(actor: Actor, import_id: uuid.UUID) -> None:
+    """Discard (RZ-102 OWNSTG FROM): log discarded, delete the staged file."""
+    authorize(actor, "RZ-102")
+    with acting_as(actor):
+        log = _locked(actor, import_id)
+        next_log(log, "discarded", actor.user_id)
+        staging.discard(log.staged_upload_id)

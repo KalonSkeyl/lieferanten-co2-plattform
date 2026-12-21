@@ -15,7 +15,7 @@ from co2platform.platform.errors import Conflict, Forbidden
 from co2platform.platform.models import StagedUpload
 from co2platform.suppliers import imports
 from co2platform.suppliers.entry import save_site_year
-from co2platform.suppliers.imports import Upload, check_supplier_csv
+from co2platform.suppliers.imports import Upload, apply_supplier_csv, check_supplier_csv
 from co2platform.suppliers.models import DataRequest, DataRequestItem, ImportLog
 from co2platform.suppliers.template import (
     CHECKED,
@@ -164,6 +164,7 @@ def test_ak_617_a_warning_of_the_form_is_a_hint(
 ) -> None:
     log = check(world, csv(rohling(world, **cells)))
     assert (log.state, codes(log)) == ("validated", [code])
+    assert apply_supplier_csv(world.supplier, log.import_id).state == "applied"
 
 
 def test_ak_616_consistency_of_the_rows_of_a_part(world: StahlRequest) -> None:
