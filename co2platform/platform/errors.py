@@ -24,6 +24,10 @@ TEXTS: Final[Mapping[str, str]] = {
         "Gerade läuft eine Berechnung oder ein Speichervorgang. Versuchen Sie es in einigen"
         " Sekunden erneut."
     ),
+    "RUN_ENGINE_CHANGED": (
+        "Diese Berechnung stammt von einer älteren Version der Rechenregeln und kann nicht mehr"
+        " nachgerechnet werden. Berechnen Sie das Produkt neu."
+    ),
     "E_IMPORT_RUNNING": (
         "Gerade wird eine andere Datei dieser Art geprüft oder übernommen. Versuchen Sie es in"
         " einer Minute erneut."

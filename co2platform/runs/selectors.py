@@ -13,7 +13,6 @@ from django.utils import timezone
 
 from co2platform.accounts.policy import authorize
 from co2platform.calc.numbers import quantize
-from co2platform.platform import limits
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import TEXTS, NotFound
 from co2platform.runs.models import ProductResult, Run, RunEvent
@@ -28,7 +27,7 @@ STATUS_TEXTS: Final = {
 # 03 CT-I; CALC_RUNNING has the text of the 409 (03 GR-06).
 FAILURE_TEXTS: Final = {
     "RUN_INVALID_INPUT": (
-        "Berechnung abgebrochen: ungültige Eingabe ({detail}). Korrigieren Sie die genannte Angabe."
+        "Berechnung abgebrochen: ungültige Eingabe{detail}. Korrigieren Sie die genannte Angabe."
     ),
     "RUN_FACTOR_SET_MISSING": "Der gewählte Faktorsatz existiert nicht.",
     "RUN_TIMEOUT": (
@@ -38,6 +37,7 @@ FAILURE_TEXTS: Final = {
     "CALC_RUNNING": TEXTS["CALC_RUNNING"],
     "RUN_INTERRUPTED": "Berechnung unterbrochen; es liegt kein Ergebnis vor. Berechnen Sie neu.",
 }
+PLACEHOLDER: Final = "–"  # noqa: RUF001 (en dash for a value that does not exist, never None)
 # 03 I.5 head.
 PRODUCT_TEXTS: Final = {
     "complete": "vollständig",
@@ -66,11 +66,10 @@ def _number(value: Decimal | None, scale: int) -> str | None:
     return None if value is None else format(quantize(value, scale), "f").replace(".", ",")
 
 
-def _failure(code: str | None, detail: str | None) -> str | None:
+def _failure(code: str | None, detail: str | None, budget: int) -> str | None:
     if code is None:
         return None
-    budget = int(limits.RUN_TIME_BUDGET.total_seconds())
-    return FAILURE_TEXTS[code].format(detail=detail or "", budget=budget)
+    return FAILURE_TEXTS[code].format(detail=f" ({detail})" if detail else "", budget=budget)
 
 
 def reasons(result: ProductResult) -> tuple[str, ...]:
@@ -89,6 +88,20 @@ def reasons(result: ProductResult) -> tuple[str, ...]:
                 f" nicht nutzbar: {codes}"
             )
     return tuple(found)
+
+
+def result_page(page: RunPage, result: ProductResult) -> RunPage:
+    """The result part of the page; the shares without a value (PCF not positive) show a dash."""
+    nc = sum(1 for p in result.metrics.get("positions", []) if p["main"].startswith("NC_"))
+    reason = ", ".join(result.main_codes) + (f" {result.detail}" if result.detail else "")
+    return replace(
+        page,
+        label=result.label,
+        pcf=_number(result.pcf, 2),
+        product_status=PRODUCT_TEXTS[result.status].format(n=nc, reason=reason),
+        est_share=PLACEHOLDER if result.est_share is None else f"{_number(result.est_share, 2)} %",
+        reasons=reasons(result),
+    )
 
 
 def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
@@ -111,22 +124,11 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
         cutoff=run.cutoff,
         run_year=run.run_year,
         status=status,
-        failure=_failure(state.code, state.detail),
+        failure=_failure(state.code, state.detail, run.time_budget_s),
         label=None,
         pcf=None,
         product_status=None,
         est_share=None,
         reasons=(),
     )
-    if result is None:
-        return page
-    nc = sum(1 for p in result.metrics.get("positions", []) if p["main"].startswith("NC_"))
-    reason = ", ".join(result.main_codes) + (f" {result.detail}" if result.detail else "")
-    return replace(
-        page,
-        label=result.label,
-        pcf=_number(result.pcf, 2),
-        product_status=PRODUCT_TEXTS[result.status].format(n=nc, reason=reason),
-        est_share=_number(result.est_share, 2),
-        reasons=reasons(result),
-    )
+    return page if result is None else result_page(page, result)

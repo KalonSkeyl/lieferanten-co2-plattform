@@ -311,12 +311,16 @@ def start_run(
 
 
 def replay(actor: Actor, run_id: uuid.UUID) -> CalcResult | RunFailure:
-    """I-18: the stored run copy calculated again, without any other table."""
+    """I-18: the stored run copy calculated again, without any other table; a run of another
+    version of the calculation core is refused (RUN_ENGINE_CHANGED), not calculated anew."""
     authorize(actor, VIEW_ROW)
     with acting_as(actor):
+        engine = Run.objects.filter(pk=run_id).values_list("engine_spec_version", flat=True).first()
         snapshot = RunSnapshot.objects.filter(run_id=run_id).first()
-    if snapshot is None:
+    if engine is None or snapshot is None:
         raise NotFound()
+    if engine != ENGINE_SPEC_VERSION:
+        raise Conflict("RUN_ENGINE_CHANGED")
     inputs = load(ProductRunInput, snapshot.content)
     params = load(RunParameters, snapshot.config)
     return calculate_product(inputs, params, budget_exceeded=lambda: False)

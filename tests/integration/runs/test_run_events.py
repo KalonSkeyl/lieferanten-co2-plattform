@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
+import re
 import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import ExitStack
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import connections
+from django.test.utils import CaptureQueriesContext
 
 from co2platform.audit.models import AuditEvent
 from co2platform.calc.engine import calculate_product
@@ -21,7 +25,7 @@ from co2platform.calc.types import ProductResult as CalcResult
 from co2platform.calc.types import RunFailure
 from co2platform.erp.models import Product
 from co2platform.platform.access import acting_as
-from co2platform.platform.errors import Conflict, Forbidden, NotFound
+from co2platform.platform.errors import TEXTS, Conflict, Forbidden, NotFound
 from co2platform.platform.locks import try_lock_calc_run
 from co2platform.runs import services
 from co2platform.runs.models import ProductResult, Run, RunEvent, RunSnapshot
@@ -121,13 +125,39 @@ def test_i_18_the_run_copy_gives_the_stored_result_again(world: StahlRequest) ->
         first_pcf = ProductResult.objects.get(run_id=run_id).pcf
         fresh_pcf = ProductResult.objects.get(run_id=fresh).pcf
     assert first_pcf is not None and fresh_pcf is not None and fresh_pcf != first_pcf
-    again = replay(world.admin, run_id)
+    with ExitStack() as stack:
+        captured = [stack.enter_context(CaptureQueriesContext(c)) for c in connections.all()]
+        again = replay(world.admin, run_id)
+    # Measured: exactly two table reads, the head (engine version) and the run copy. A replay
+    # that loads inputs again at the old cutoff reads more tables and fails here (R9a-02).
+    tables = [
+        re.search(r'FROM "(\w+)"', query["sql"])
+        for context in captured
+        for query in context.captured_queries
+        if query["sql"].startswith("SELECT") and " FROM " in query["sql"]
+    ]
+    assert [m.group(1) for m in tables if m] == ["runs_run", "runs_run_snapshot"]
     assert not isinstance(again, RunFailure)
     values = result_values(again)
     with acting_as(world.admin):
         stored = ProductResult.objects.filter(run_id=run_id).values(*values).get()
     assert exact(stored) == exact(values)
     assert replay(world.admin, run_id) == again
+
+
+def test_a_replay_refuses_a_run_of_another_engine_version(
+    world: StahlRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R9a-01 (I-18): a run of an older rule version is not calculated with the new rules."""
+    activate_seed(world)
+    approved_rohling(world)
+    run_id = start_run(world.admin, product_id(world))
+    monkeypatch.setattr(services, "ENGINE_SPEC_VERSION", "calc-spec-9.9")
+    with pytest.raises(Conflict) as refused:
+        replay(world.admin, run_id)
+    assert refused.value.code == "RUN_ENGINE_CHANGED"
+    assert refused.value.text == TEXTS["RUN_ENGINE_CHANGED"]
+    assert "calc-spec-2.7" not in refused.value.text
 
 
 def test_the_supplier_sum_is_exact_beyond_28_digits(world: StahlRequest) -> None:
@@ -281,3 +311,62 @@ def test_a_writer_waits_for_t1_only_and_not_for_the_calculation(
         run = Run.objects.get(pk=run_id)
         approved_at = DatasetVersion.objects.get(pk=version_id).approved_at
     assert approved_at is not None and run.cutoff < approved_at
+
+
+class HoldAfterStarted:
+    """Stands in for `RunEvent` in services: the real manager, but after the `started` event of
+    T1 is inserted (the transaction is still open and holds the calc lock) it signals and waits."""
+
+    def __init__(self, held: threading.Event, release: threading.Event) -> None:
+        self.objects = self
+        self._held, self._release = held, release
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(RunEvent.objects, name)
+
+    def create(self, **values: Any) -> RunEvent:
+        event = RunEvent.objects.create(**values)
+        if values.get("kind") == "started":
+            self._held.set()
+            assert self._release.wait(timeout=30)
+        return event
+
+
+def test_a_writer_waits_during_t1_and_stamps_after_the_cutoff(
+    world: StahlRequest, sessions: list[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """06 6.5, the other half: while T1 holds the calc lock (head inserted, not committed) an
+    approval waits, and once T1 has committed it stamps after the cutoff of the run."""
+    activate_seed(world)
+    version_id = submit(world, "T-ROHLING-ST", fill(world, "T-ROHLING-ST", mass="10")).version_id
+    writer, runner = sessions
+    held, release, writer_done = threading.Event(), threading.Event(), threading.Event()
+    monkeypatch.setattr(services, "RunEvent", HoldAfterStarted(held, release))
+    outcome: list[uuid.UUID] = []
+    product = product_id(world)
+
+    def start() -> None:
+        outcome.append(runner.run(lambda: start_run(world.admin, product)))
+
+    def approve() -> None:
+        writer.run(lambda: decide_version(world.admin, version_id, Action.APPROVE, {}))
+        writer_done.set()
+
+    starter = threading.Thread(target=start)
+    starter.start()
+    assert held.wait(timeout=30)
+    approver = threading.Thread(target=approve)
+    approver.start()
+    # The writer is blocked on the lock of T1 (lock_timeout is 5 s, so the window is short).
+    assert not writer_done.wait(timeout=1.5)
+    with acting_as(world.admin):
+        assert DatasetVersion.objects.get(pk=version_id).approved_at is None
+    release.set()
+    starter.join(timeout=30)
+    approver.join(timeout=30)
+    assert writer_done.is_set()
+    (run_id,) = outcome
+    with acting_as(world.admin):
+        run = Run.objects.get(pk=run_id)
+        approved_at = DatasetVersion.objects.get(pk=version_id).approved_at
+    assert approved_at is not None and approved_at > run.cutoff
