@@ -594,7 +594,7 @@ def operator_settings(request: HttpRequest) -> HttpResponse:
         raw = request.POST.get("version", "")
         try:
             save_operator_config(
-                actor, request.POST, seen_version=int(raw) if raw.isdigit() else -1
+                actor, request.POST, seen_version=int(raw) if raw.isdecimal() else -1
             )
         except ValidationFailed as error:
             add_violations(form, error)

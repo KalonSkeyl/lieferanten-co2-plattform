@@ -47,6 +47,7 @@ def normalize_factor(original_value: Decimal, original_unit: str) -> Normalized:
         raise NotNormalizable(original_unit)
     unit, divisor = found
     value = original_value / divisor
-    if -int(value.as_tuple().exponent) > STORED_SCALE:
+    # Zeros at the end do not count (05 3.4: the result has more than nine decimal places).
+    if -int(value.normalize().as_tuple().exponent) > STORED_SCALE:
         raise NotNormalizable(original_unit)
     return Normalized(value=value, unit=unit)

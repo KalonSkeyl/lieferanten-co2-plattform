@@ -18,6 +18,9 @@ from co2platform.factors.normalize import Normalized, NotNormalizable, normalize
         ("0.18325", "kg CO2e/kWh Hs", Normalized(Decimal("0.18325"), "KWH")),
         ("2.62089", "kg CO2e/l", Normalized(Decimal("2.62089"), "LTR")),
         ("2620.89", "kg CO2e/m³", Normalized(Decimal("2.62089"), "LTR")),
+        ("2575.0000000000", "kg CO2e/t", Normalized(Decimal("2.575"), "KGM")),
+        ("1.0000000000", "kg CO2e/kg", Normalized(Decimal("1"), "KGM")),
+        ("0.0000000010", "kg CO2e/kg", Normalized(Decimal("1E-9"), "KGM")),
     ],
 )
 def test_units_of_05_3_4(value: str, unit: str, expected: Normalized) -> None:
@@ -28,6 +31,8 @@ def test_units_of_05_3_4(value: str, unit: str, expected: Normalized) -> None:
     ("value", "unit"),
     [
         ("0.000000001", "kg CO2e/t"),
+        ("0.0000000011", "kg CO2e/kg"),
+        ("1.2345678901", "kg CO2e/kg"),
         ("1", "kg CO2e/Stück"),
         ("1", "kg CO2e"),
         ("1", "kg CO2e/kWh Hi"),

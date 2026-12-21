@@ -208,6 +208,48 @@ def test_k80_10_a_chosen_version_without_any_activation_is_loaded(admin: Actor) 
     assert chosen is not None and len(chosen.factor_set.entries) == 9
 
 
+def test_r6a_05_a_chosen_version_published_after_the_cutoff_counts_as_not_there(
+    admin: Actor,
+) -> None:
+    version = steel_only(admin)
+    before = timezone.now()
+    publish_factor_set(admin, version.pk)
+    with acting_as(admin):
+        too_early = factor_inputs(before, version_id=version.pk)
+        in_time = factor_inputs(timezone.now() + timedelta(seconds=1), version_id=version.pk)
+    assert too_early is None  # still a draft at the cutoff (05 2.10)
+    assert in_time is not None and in_time.factor_set.factor_set_id == "STAHL"
+
+
+def test_r6a_07_a_factor_version_recorded_after_the_cutoff_is_left_out(admin: Actor) -> None:
+    version = steel_only(admin)
+    publish_factor_set(admin, version.pk)
+    cutoff = timezone.now()  # version 2 is recorded after it; the database stamps recorded_at
+    with acting_as(admin):
+        first = EmissionFactorVersion.objects.get(emission_factor__factor_id="F-STEEL-DE")
+        EmissionFactorVersion.objects.create(
+            emission_factor=first.emission_factor,
+            version=2,
+            value=Decimal("1.7"),
+            original_value=Decimal("1.7"),
+            original_unit=first.original_unit,
+            source_name=first.source_name,
+            source_version=first.source_version,
+            source_dataset_id=first.source_dataset_id,
+            source_url=first.source_url,
+            licence=first.licence,
+            technology_representativeness=first.technology_representativeness,
+        )
+        inputs = factor_inputs(cutoff, version_id=version.pk)
+        later = factor_inputs(timezone.now() + timedelta(seconds=1), version_id=version.pk)
+    assert inputs is not None and later is not None
+    assert [v.value for v in inputs.factors["F-STEEL-DE"].versions] == [Decimal("1.65")]
+    assert [v.value for v in later.factors["F-STEEL-DE"].versions] == [
+        Decimal("1.65"),
+        Decimal("1.7"),
+    ]
+
+
 def test_k80_11_two_publications_at_once_one_wins_the_other_gets_e_status_changed(
     admin: Actor, sessions: list[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:

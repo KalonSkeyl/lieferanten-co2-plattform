@@ -48,7 +48,8 @@ def factor_inputs(cutoff: datetime, *, version_id: uuid.UUID | None = None) -> F
 
     With version_id the activations are skipped and exactly that factor set version is loaded
     (the run parameter factor_set_id of 05 5.3, the set a helper run is submitted with); a draft
-    or unknown version counts as not there, like a missing set (RUN_FACTOR_SET_MISSING).
+    at the cutoff (published_at > cutoff) or an unknown version counts as not there, like a
+    missing set (RUN_FACTOR_SET_MISSING).
 
     Entries carry the region of their factor (P04 review), versions keep factor_year None as
     unknown; tuples are sorted by key. Callers are inside acting_as.
@@ -64,7 +65,7 @@ def factor_inputs(cutoff: datetime, *, version_id: uuid.UUID | None = None) -> F
         None
         if version_id is None
         else FactorSetVersion.objects.select_related("factor_set_ref")
-        .filter(pk=version_id, status="published")
+        .filter(pk=version_id, status="published", published_at__lte=cutoff)
         .first()
     )
     if version is None:

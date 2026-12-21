@@ -137,15 +137,19 @@ def _decode(content: bytes) -> tuple[str, list[Finding]] | Finding:
         return finding("CSV_EMPTY")
     if content.startswith(UTF16_MARKS):
         return finding("CSV_ENCODING")
+    hints: list[Finding] = []
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         if CP1252_UNDEFINED.intersection(content):
             return finding("CSV_ENCODING")
-        return content.decode("cp1252"), [finding("H_CSV_CP1252")]
-    if "\ufeff" in text or "\x00" in text:
+        text = content.decode("cp1252")
+        hints = [finding("H_CSV_CP1252")]
+    if "\ufeff" in text or "\x00" in text:  # NUL would be refused by the jsonb report
         return finding("CSV_ENCODING")
-    return text, []
+    if not text.strip():  # a file of only a BOM and blanks
+        return finding("CSV_EMPTY")
+    return text, hints
 
 
 def _delimiter(header: str, allowed: str) -> str | None:

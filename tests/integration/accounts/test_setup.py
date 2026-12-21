@@ -313,6 +313,15 @@ def test_settings_page_and_checklist(client: Client, admin_user: User) -> None:
     assert '<td id="setup-e2">offen</td>' in page
 
 
+def test_r6a_04_a_superscript_digit_as_version_is_an_outdated_page(
+    client: Client, admin_user: User
+) -> None:
+    """str.isdigit() is true for '²' but int() refuses it: that was a 500."""
+    builders.log_in(client, admin_user)
+    assert client.post("/operator/settings/", values(version="0")).status_code == 303
+    assert client.post("/operator/settings/", values(version="²")).status_code == 409
+
+
 def test_member_sees_settings_but_may_not_save(client: Client, operator: Organization) -> None:
     member = builders.active_user(operator, role="operator_member", email="m@example.test")
     builders.log_in(client, member)

@@ -213,3 +213,41 @@ def test_k80_07_source_url_must_start_with_https(url: str) -> None:
         [(2, "source_url", "FAC_URL_NOT_HTTPS")],
     )
     assert findings[0].text == "Zeile 2: source_url muss mit https:// beginnen."
+
+
+UPSTREAM_UNITS = [
+    ("electricity_upstream", "KWH", "kg CO2e/kWh"),
+    ("natural_gas_hs_upstream", "KWH", "kg CO2e/kWh Hs"),
+    ("heating_oil_upstream", "LTR", "kg CO2e/l"),
+    ("diesel_upstream", "LTR", "kg CO2e/l"),
+    ("lpg_upstream", "LTR", "kg CO2e/l"),
+]
+
+
+def upstream_line(activity_key: str, unit: str, original_unit: str) -> str:
+    return factor_line(
+        activity_key=activity_key,
+        unit_denominator=unit,
+        value="0,6",
+        original_value="0,6",
+        original_unit=original_unit,
+        includes_upstream="true",
+        includes_grid_losses="false" if activity_key == "electricity_upstream" else "",
+    )
+
+
+@pytest.mark.parametrize(("activity_key", "unit", "original_unit"), UPSTREAM_UNITS)
+def test_r6a_01_an_upstream_key_takes_the_denominator_of_its_energy_carrier(
+    activity_key: str, unit: str, original_unit: str
+) -> None:
+    """05 2.9 and 14.0: the upstream keys carry KWH (electricity, natural gas) or LTR."""
+    assert check(upstream_line(activity_key, unit, original_unit)) == (1, [])
+
+
+@pytest.mark.parametrize(("activity_key", "unit", "original_unit"), UPSTREAM_UNITS)
+def test_r6a_01_an_upstream_key_refuses_kgm(
+    activity_key: str, unit: str, original_unit: str
+) -> None:
+    count, findings = check(upstream_line(activity_key, "KGM", "kg CO2e/kg"))
+    assert (count, where(findings)) == (0, [(2, "FAC_UNIT_MISMATCH")])
+    assert f"Für {activity_key} gilt der Nenner {unit}" in findings[0].text

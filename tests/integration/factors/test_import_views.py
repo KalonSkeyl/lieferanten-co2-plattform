@@ -56,6 +56,26 @@ def test_invalid_file_shows_the_report(client: Client, admin: User) -> None:
     assert 'id="import-apply"' not in page
 
 
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [
+        (b"\xef\xbb\xbf", "CSV_EMPTY"),
+        (
+            builders.factor_file(builders.factor_line()).replace(b"Stahl", b"St\xe4hl\x00"),
+            "CSV_ENCODING",
+        ),
+    ],
+    ids=["only-bom", "nul-in-cp1252"],
+)
+def test_r6a_02_an_undecodable_file_gives_a_report_page_not_an_error(
+    client: Client, admin: User, content: bytes, code: str
+) -> None:
+    builders.log_in(client, admin)
+    page = client.get(upload(client, content)).content.decode()
+    assert code in page
+    assert 'id="import-apply"' not in page
+
+
 def test_bad_draft_id_stays_on_the_form(client: Client, admin: User) -> None:
     builders.log_in(client, admin)
     response = client.post(

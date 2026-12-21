@@ -90,6 +90,32 @@ def test_published_version_cannot_be_changed() -> None:
         FactorSetVersion.objects.filter(pk=version.pk).update(lock_version=1)
 
 
+def published_entry() -> FactorSetEntry:
+    """An entry written while the version was a draft; the version is published afterwards."""
+    version, ef = draft_version(), factor()
+    with acting_as(ADMIN):
+        written = entry(version, ef)
+        written.save(force_insert=True)
+        FactorSetVersion.objects.filter(pk=version.pk).update(
+            status="published", published_at=Now()
+        )
+    return written
+
+
+def test_gw_53_entry_of_a_published_version_cannot_be_changed() -> None:
+    written = published_entry()
+    with pytest.raises(DatabaseError, match="E_FACTOR_SET_PUBLISHED"), acting_as(ADMIN):
+        FactorSetEntry.objects.filter(pk=written.pk).update(region="GB")
+
+
+def test_gw_54_entry_of_a_published_version_cannot_be_deleted() -> None:
+    written = published_entry()
+    with pytest.raises(DatabaseError, match="E_FACTOR_SET_PUBLISHED"), acting_as(ADMIN):
+        FactorSetEntry.objects.filter(pk=written.pk).delete()
+    with acting_as(ADMIN):
+        assert FactorSetEntry.objects.filter(pk=written.pk).exists()
+
+
 def test_entries_of_a_draft_can_be_written_and_removed() -> None:
     version, ef = draft_version(), factor()
     with acting_as(ADMIN):

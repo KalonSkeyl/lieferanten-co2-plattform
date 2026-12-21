@@ -170,3 +170,16 @@ def test_has_control_character_allows_only_the_tab_and_what_the_caller_names() -
     assert csvio.has_control_character("a\x00b")
     assert not csvio.has_control_character("Zeile\nzwei", allow="\t\n")
     assert csvio.has_control_character("a\rb", allow="\t\n")
+
+
+@pytest.mark.parametrize("content", [b"\xef\xbb\xbf", b"\xef\xbb\xbf \r\n  "])
+def test_r6a_02_a_file_of_only_a_bom_is_empty(content: bytes) -> None:
+    table = read(content)
+    assert table.rows == ()
+    assert codes(table) == ["CSV_EMPTY"]
+
+
+def test_r6a_02_nul_in_the_cp1252_text_is_refused() -> None:
+    table = read(b"a;b\r\n1;\xe4\x00")
+    assert table.rows == ()
+    assert codes(table) == ["CSV_ENCODING"]

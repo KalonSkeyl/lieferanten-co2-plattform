@@ -58,9 +58,13 @@ ELECTRICITY_KEYS: Final = frozenset(
 ENERGY_UNITS: Final = {
     **dict.fromkeys(ELECTRICITY_KEYS, "KWH"),
     "natural_gas_hs": "KWH",
+    "natural_gas_hs_upstream": "KWH",
     "heating_oil": "LTR",
+    "heating_oil_upstream": "LTR",
     "diesel": "LTR",
+    "diesel_upstream": "LTR",
     "lpg": "LTR",
+    "lpg_upstream": "LTR",
 }
 VALUE_MAX: Final = Decimal(100_000)
 ORIGINAL_MAX: Final = Decimal(10) ** 12
