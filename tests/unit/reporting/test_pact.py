@@ -287,7 +287,7 @@ def test_incomplete_company_data_name_the_fields(company: CompanyData | None, fi
         pact.Block(
             "EXP_CONFIG_INVALID",
             f"Unternehmensdaten unvollständig: {fields}. Ein Betreiber-Administrator ergänzt sie "
-            "unter Einstellungen.",
+            "unter Einstellungen. Berechnen Sie das Produkt danach neu.",
         ),
     )
 

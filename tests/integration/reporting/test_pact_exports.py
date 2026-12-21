@@ -207,6 +207,36 @@ def test_a_second_passing_before_the_insert_is_tried_again_for_the_stamp_of_the_
     assert file_of(create_export(admin, run_id)) == found
 
 
+def test_the_predecessor_is_read_once_however_often_the_stamp_is_tried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R10b-01: the heavy read of the predecessor stays out of the retry loop."""
+    admin, built = exportable()
+    first_run = start_run(admin, built.product_id)
+    file_of(create_export(admin, first_run))
+    second_run = start_run(admin, built.product_id)
+    reads: list[uuid.UUID] = []
+    real_basis_of = pact_exports.basis_of
+
+    def counting(run_id: uuid.UUID) -> pact.Basis:
+        reads.append(run_id)
+        return real_basis_of(run_id)
+
+    calls: list[dt.datetime] = []
+
+    def early_twice() -> dt.datetime:
+        moment = database_clock()
+        calls.append(moment)
+        return moment - dt.timedelta(seconds=2) if len(calls) <= 2 else moment
+
+    monkeypatch.setattr(pact_exports, "basis_of", counting)
+    monkeypatch.setattr(pact_exports, "database_clock", early_twice)
+    found = file_of(create_export(admin, second_run))
+    assert len(calls) == 3
+    assert reads.count(first_run) == 1
+    assert json.loads(found.content)["data"][1]["status"] == "Deprecated"
+
+
 def test_a_clock_that_is_never_right_leaves_no_row(monkeypatch: pytest.MonkeyPatch) -> None:
     admin, built = exportable()
     run_id = start_run(admin, built.product_id)

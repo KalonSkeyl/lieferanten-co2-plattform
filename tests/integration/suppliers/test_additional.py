@@ -7,6 +7,7 @@ import dataclasses
 import datetime as dt
 import uuid
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from django.utils import timezone
@@ -16,7 +17,8 @@ from co2platform.calc.types import AdditionalComponent, AdditionalKind, GwpBasis
 from co2platform.platform.access import acting_as
 from co2platform.platform.errors import Forbidden, NotFound, ValidationFailed
 from co2platform.runs.models import ProductResult as StoredResult
-from co2platform.runs.services import replay, start_run
+from co2platform.runs.models import Scope3Result
+from co2platform.runs.services import replay, start_run, start_scope3_run
 from co2platform.suppliers.additional import OwnManufacturing, set_own_manufacturing
 from co2platform.suppliers.calc_inputs import additional_inputs
 from co2platform.suppliers.models import AdditionalComponentVersion
@@ -97,6 +99,73 @@ def test_the_period_must_end_in_the_data_year_and_not_start_after_its_end() -> N
         assert not AdditionalComponentVersion.objects.exists()
 
 
+@pytest.mark.parametrize(
+    ("field", "change"),
+    [
+        ("source_name", {"source_name": "   "}),
+        ("source_name", {"source_name": ""}),
+        ("source_version", {"source_version": " \t"}),
+        ("value", {"value": Decimal("-0.000001")}),
+        ("value", {"value": Decimal("1000000.000001")}),
+        (
+            "data_year",
+            {
+                "data_year": 1999,
+                "period_start": dt.date(1999, 1, 1),
+                "period_end": dt.date(1999, 12, 31),
+            },
+        ),
+        (
+            "data_year",
+            {
+                "data_year": 2101,
+                "period_start": dt.date(2101, 1, 1),
+                "period_end": dt.date(2101, 12, 31),
+            },
+        ),
+    ],
+)
+def test_values_the_database_would_refuse_are_a_validation_error(
+    field: str, change: dict[str, Any]
+) -> None:
+    """R10b-02: empty sources, a value outside 0..1 000 000 and a data year outside 2000-2100."""
+    admin, built = demo()
+    with pytest.raises(ValidationFailed) as caught:
+        set_own_manufacturing(
+            admin, built.product_id, dataclasses.replace(own(built.data_year), **change)
+        )
+    assert field in caught.value.violations
+    with acting_as(admin):
+        assert not AdditionalComponentVersion.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"value": Decimal(0)},
+        {"value": Decimal(1000000)},
+        {
+            "data_year": 2000,
+            "period_start": dt.date(2000, 1, 1),
+            "period_end": dt.date(2000, 12, 31),
+        },
+        {
+            "data_year": 2100,
+            "period_start": dt.date(2100, 1, 1),
+            "period_end": dt.date(2100, 12, 31),
+        },
+    ],
+)
+def test_the_limits_of_the_ranges_are_valid(change: dict[str, Any]) -> None:
+    admin, built = demo()
+    assert (
+        set_own_manufacturing(
+            admin, built.product_id, dataclasses.replace(own(built.data_year), **change)
+        )
+        == 1
+    )
+
+
 def test_a_fiscal_year_ending_in_the_data_year_is_valid() -> None:
     admin, built = demo()
     year = built.data_year
@@ -150,3 +219,13 @@ def test_without_own_manufacturing_the_demo_value_stays() -> None:
     with acting_as(admin):
         stored = StoredResult.objects.get(run_id=run_id)
     assert (stored.pcf, stored.additional_components) == (Decimal("54.630000"), [])
+
+
+def test_own_manufacturing_leaves_the_scope3_sum_unchanged() -> None:
+    """R10b-04: the single value goes into the product run only; Scope 3 stays at 123 097 kg."""
+    admin, built = demo()
+    set_own_manufacturing(admin, built.product_id, own(built.data_year))
+    run_id = start_scope3_run(admin)
+    with acting_as(admin):
+        result = Scope3Result.objects.get(run_id=run_id)
+    assert result.scope3_cat1_kg == Decimal(123097)

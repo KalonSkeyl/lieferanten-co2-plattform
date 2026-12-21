@@ -205,7 +205,7 @@ TEXTS: Final = {
     ),
     "EXP_CONFIG_INVALID": (
         "Unternehmensdaten unvollständig: {fields}. Ein Betreiber-Administrator ergänzt sie unter "
-        "Einstellungen."
+        "Einstellungen. Berechnen Sie das Produkt danach neu."
     ),
     "EXP_SCHEMA_INVALID": (
         "Die erzeugte Datei entspricht nicht dem PACT-Schema ({path}: {rule}). Nennen Sie dem "

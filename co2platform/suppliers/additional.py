@@ -29,6 +29,10 @@ from co2platform.suppliers.models import AdditionalComponent, AdditionalComponen
 ROW: Final = "RZ-84"
 OWN_COMPONENT_ID: Final = "OWN-1"
 OWN_NAME: Final = "Eigene Fertigung"
+MIN_VALUE: Final = Decimal(0)
+MAX_VALUE: Final = Decimal(1000000)
+MIN_YEAR: Final = 2000
+MAX_YEAR: Final = 2100
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -53,8 +57,17 @@ def _audit_values(version: AdditionalComponentVersion) -> dict[str, str | bool |
     }
 
 
-def _check_period(own: OwnManufacturing) -> None:
+def _check(own: OwnManufacturing) -> None:
+    """The ranges of the CHECKs of migration 0004 and the period rules, all violations at once."""
     errors: dict[str, str] = {}
+    if not own.source_name.strip():
+        errors["source_name"] = "Die Quelle darf nicht leer sein."
+    if not own.source_version.strip():
+        errors["source_version"] = "Die Version der Quelle darf nicht leer sein."
+    if not MIN_VALUE <= own.value <= MAX_VALUE:
+        errors["value"] = "Der Wert muss zwischen 0 und 1 000 000 kg CO2e je Stück liegen."
+    if not MIN_YEAR <= own.data_year <= MAX_YEAR:
+        errors["data_year"] = "Das Datenjahr muss zwischen 2000 und 2100 liegen."
     if own.period_start > own.period_end:
         errors["period_start"] = "Der Zeitraum darf nicht nach seinem Ende beginnen."
     if own.period_end.year != own.data_year:
@@ -71,7 +84,7 @@ def set_own_manufacturing(actor: Actor, product_id: uuid.UUID, own: OwnManufactu
     keys of 04; the second then fails with an IntegrityError and changes nothing (Plan P10b, U7).
     """
     authorize(actor, ROW)
-    _check_period(own)
+    _check(own)
     with acting_as(actor):
         lock_calc_inputs_shared()
         if product_no(product_id) is None:

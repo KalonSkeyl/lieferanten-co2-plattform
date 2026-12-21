@@ -102,11 +102,27 @@ def file_name(basis: pact.Basis) -> str:
     return f"pact_{number}_{basis.run.run_year}_{str(basis.run.run_id)[:8]}.json"
 
 
+def _last_deprecated(preceding: list[uuid.UUID]) -> dict[str, Any] | None:
+    """The footprint of the last predecessor as Deprecated (05 13.7); it does not depend on the
+    new export, so it is built once and the heavy read of its run copy stays out of any retry."""
+    if not preceding:
+        return None
+    last = PactExport.objects.get(pk=preceding[-1])
+    return pact.footprint(
+        basis_of(last.run_id),
+        export_id=last.export_id,
+        created=last.created_at,
+        preceding=last.preceding_export_ids,
+        status="Deprecated",
+    )
+
+
 def _footprints(
     basis: pact.Basis,
     export_id: uuid.UUID,
     created: dt.datetime,
     preceding: list[uuid.UUID],
+    last: dict[str, Any] | None,
     status: str = "Active",
 ) -> list[dict[str, Any]]:
     """The new footprint and, with predecessors, the last one again as Deprecated (05 13.7)."""
@@ -115,17 +131,8 @@ def _footprints(
             basis, export_id=export_id, created=created, preceding=preceding, status=status
         )
     ]
-    if preceding:
-        last = PactExport.objects.get(pk=preceding[-1])
-        found.append(
-            pact.footprint(
-                basis_of(last.run_id),
-                export_id=last.export_id,
-                created=last.created_at,
-                preceding=last.preceding_export_ids,
-                status="Deprecated",
-            )
-        )
+    if last is not None:
+        found.append(last)
     return found
 
 
@@ -144,9 +151,10 @@ def _insert(
         .order_by("created_at", "export_id")
         .values_list("export_id", flat=True)
     )
+    last = _last_deprecated(preceding)
     for _attempt in range(ATTEMPTS):
         export_id, second = uuid.uuid4(), database_clock().replace(microsecond=0)
-        document = {"data": _footprints(basis, export_id, second, preceding)}
+        document = {"data": _footprints(basis, export_id, second, preceding, last)}
         if (block := pact.schema_invalid(pact.schema_errors(document), run.run_id)) is not None:
             return block
         content = pact.encode(document)
@@ -176,7 +184,10 @@ def _stored_file(row: PactExport, basis: pact.Basis) -> bytes:
     The checksum is that of the file as first made (status Active). An export that a later one
     names among its predecessors goes out with its own footprint as Deprecated (K88-01).
     """
-    document = {"data": _footprints(basis, row.export_id, row.created_at, row.preceding_export_ids)}
+    last = _last_deprecated(row.preceding_export_ids)
+    document = {
+        "data": _footprints(basis, row.export_id, row.created_at, row.preceding_export_ids, last)
+    }
     content = pact.encode(document)
     if hashlib.sha256(content).hexdigest() != row.file_sha256:
         log_event(
@@ -189,7 +200,7 @@ def _stored_file(row: PactExport, basis: pact.Basis) -> bytes:
         raise ChecksumMismatch(str(row.export_id))
     if PactExport.objects.filter(preceding_export_ids__contains=[row.export_id]).exists():
         replaced = _footprints(
-            basis, row.export_id, row.created_at, row.preceding_export_ids, "Deprecated"
+            basis, row.export_id, row.created_at, row.preceding_export_ids, last, "Deprecated"
         )
         return pact.encode({"data": replaced})
     return content
