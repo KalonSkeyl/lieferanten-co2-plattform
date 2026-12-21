@@ -47,8 +47,8 @@ ERP_TABLES: Final = (
     "erp_supplier_number",
     "erp_import_log",
 )
-# The supplier tables of packages 4 and 5 that P07a builds (Plan P07a D4); evidence, derivation,
-# review, comment, profile and source tables come with P08.
+# The supplier tables of packages 4 and 5 that P07a builds (Plan P07a D4); P08 adds the review
+# decision and the comment; evidence, derivation, check point, profile and source tables come later.
 SUPPLIER_TABLES: Final = (
     "suppliers_data_request",
     "suppliers_data_request_item",
@@ -62,6 +62,8 @@ SUPPLIER_TABLES: Final = (
 )
 # The import log of the supplier CSV (Plan P07b D5).
 SUPPLIER_IMPORT_TABLES: Final = ("suppliers_import_log",)
+# The review of a submitted version (Plan P08 D1).
+SUPPLIER_REVIEW_TABLES: Final = ("suppliers_comment", "suppliers_review_decision")
 RLS_TABLES: Final = frozenset(
     {
         "audit_event",
@@ -71,6 +73,7 @@ RLS_TABLES: Final = frozenset(
         *ERP_TABLES,
         *SUPPLIER_TABLES,
         *SUPPLIER_IMPORT_TABLES,
+        *SUPPLIER_REVIEW_TABLES,
     }
 )
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
@@ -87,6 +90,7 @@ LATER_SPEC_TABLES: Final = {
     "0007_erp": ERP_TABLES,
     "0008_suppliers": SUPPLIER_TABLES,
     "0009_supplier_imports": SUPPLIER_IMPORT_TABLES,
+    "0010_supplier_reviews": SUPPLIER_REVIEW_TABLES,
 }
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.

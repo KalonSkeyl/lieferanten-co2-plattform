@@ -512,14 +512,21 @@ def guard_triggers_of(names: Sequence[str]) -> list[Trigger]:
     return result
 
 
-def functions_of(names: Sequence[str]) -> list[Function]:
-    return [*helper_functions_of(names), *guard_functions_of(names)]
+def functions_of(names: Sequence[str], *, earlier: Sequence[str] = ()) -> list[Function]:
+    """Helpers and guards of the tables; helpers that a migration of the `earlier` tables
+    created already stay there, so rolling back one migration keeps the guards of the earlier
+    ones working (Plan P08 D2)."""
+    created = {helper.name for helper in helper_functions_of(earlier)} if earlier else set()
+    helpers = [helper for helper in helper_functions_of(names) if helper.name not in created]
+    return [*helpers, *guard_functions_of(names)]
 
 
-def table_migration_sql(names: Sequence[str]) -> list[str]:
+def table_migration_sql(names: Sequence[str], *, earlier: Sequence[str] = ()) -> list[str]:
     """One platform_db migration for tables of a later package (Plan P06a D2): policies, helpers
-    with their rights, guard functions, then stamp and guard triggers."""
-    helpers = helper_functions_of(names)
+    with their rights, guard functions, then stamp and guard triggers. `earlier` are the tables
+    of the later migrations before this one."""
+    functions = functions_of(names, earlier=earlier)
+    helpers = [function for function in functions if function.argument]
     grants = (
         [
             f"REVOKE ALL ON FUNCTION {', '.join(h.signature for h in helpers)} FROM PUBLIC;",
@@ -530,15 +537,15 @@ def table_migration_sql(names: Sequence[str]) -> list[str]:
     )
     return [
         *policy_sql_of(names),
-        *(function.create_sql() for function in functions_of(names)),
+        *(function.create_sql() for function in functions),
         *grants,
         *(trigger.create_sql() for trigger in [*triggers_of(names), *guard_triggers_of(names)]),
     ]
 
 
-def table_migration_reverse_sql(names: Sequence[str]) -> list[str]:
+def table_migration_reverse_sql(names: Sequence[str], *, earlier: Sequence[str] = ()) -> list[str]:
     return [
         *(t.drop_sql() for t in reversed([*triggers_of(names), *guard_triggers_of(names)])),
-        *(function.drop_sql() for function in reversed(functions_of(names))),
+        *(function.drop_sql() for function in reversed(functions_of(names, earlier=earlier))),
         *policy_reverse_sql_of(names),
     ]

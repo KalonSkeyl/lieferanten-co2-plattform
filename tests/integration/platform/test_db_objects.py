@@ -202,9 +202,15 @@ def test_trigger_migration_equals_the_generator() -> None:
 @pytest.mark.parametrize("name", sorted(LATER_SPEC_TABLES))
 def test_later_table_migrations_equal_the_generator(name: str) -> None:
     tables = LATER_SPEC_TABLES[name]
+    earlier = [
+        t
+        for before in sorted(LATER_SPEC_TABLES)
+        if before < name
+        for t in LATER_SPEC_TABLES[before]
+    ]
     assert migration_sql(name) == (
-        spec_sql.table_migration_sql(tables),
-        spec_sql.table_migration_reverse_sql(tables),
+        spec_sql.table_migration_sql(tables, earlier=earlier),
+        spec_sql.table_migration_reverse_sql(tables, earlier=earlier),
     )
 
 

@@ -47,6 +47,8 @@ EXPECTED_TABLES = {
     "erp.SupplierNumber": "erp_supplier_number",
     "erp.ImportLog": "erp_import_log",
     "suppliers.ImportLog": "suppliers_import_log",
+    "suppliers.Comment": "suppliers_comment",
+    "suppliers.ReviewDecision": "suppliers_review_decision",
     "suppliers.DataRequest": "suppliers_data_request",
     "suppliers.DataRequestItem": "suppliers_data_request_item",
     "suppliers.DatasetDraft": "suppliers_dataset_draft",

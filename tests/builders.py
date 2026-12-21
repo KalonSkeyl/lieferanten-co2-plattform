@@ -22,7 +22,7 @@ from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
 from co2platform.erp.models import Product
 from co2platform.factors.services import load_seed
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
-from co2platform.suppliers.models import DataRequestItem
+from co2platform.suppliers.models import DataRequestItem, Dataset, DatasetVersion
 from co2platform.suppliers.requests import create_product_requests
 
 PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
@@ -192,3 +192,35 @@ def stahl_request() -> StahlRequest:
     with acting_as(supplier):
         items = {i.part_no: i for i in DataRequestItem.objects.filter(data_request_id=request_id)}
     return StahlRequest(admin, supplier, request_id, items)
+
+
+def stored_version(world: StahlRequest, part_no: str, *, stamp: str = "") -> DatasetVersion:
+    """A trade goods version of the part written straight into the table as the supplier would
+    submit it; `stamp` then sets one review stamp (retracted_at as the supplier, approved_at or
+    changes_requested_at as the operator) the way the database stamps it."""
+    item = world.items[part_no]
+    with acting_as(world.supplier):
+        dataset, _ = Dataset.objects.get_or_create(
+            supplier_org_id=item.supplier_org_id,
+            part_id=item.part_id,
+            data_year=item.data_year,
+            variant="hybrid",
+        )
+        version = DatasetVersion.objects.create(
+            supplier_org_id=item.supplier_org_id,
+            dataset=dataset,
+            version=DatasetVersion.objects.filter(dataset=dataset).count() + 1,
+            data_request_item=item,
+            submitted_by_id=world.supplier.user_id,
+            line_count=0,
+            evidence_count=0,
+            derivation_count=0,
+            unit=item.base_unit,
+            reference_period_end=dt.date(item.data_year, 12, 31),
+            entry_path="trade_goods",
+            trading_goods_confirmed=True,
+        )
+    if stamp:
+        with acting_as(world.supplier if stamp == "retracted_at" else world.admin):
+            DatasetVersion.objects.filter(pk=version.pk).update(**{stamp: Now()})
+    return version

@@ -13,10 +13,9 @@ from co2platform.platform.access import acting_as
 from co2platform.platform.csvio import write_excel_csv
 from co2platform.platform.errors import Conflict, Forbidden
 from co2platform.platform.models import StagedUpload
-from co2platform.suppliers import imports
 from co2platform.suppliers.entry import save_entry, save_site_year
 from co2platform.suppliers.imports import Upload, apply_supplier_csv, check_supplier_csv
-from co2platform.suppliers.models import DataRequest, DataRequestItem, ImportLog
+from co2platform.suppliers.models import DataRequest, DataRequestItem, DatasetVersion, ImportLog
 from co2platform.suppliers.template import (
     CHECKED,
     COLUMNS,
@@ -30,7 +29,7 @@ from co2platform.suppliers.template import (
     YEAR,
     template_csv,
 )
-from tests.builders import SITE_2025, StahlRequest, stahl_request
+from tests.builders import SITE_2025, StahlRequest, stahl_request, stored_version
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -180,17 +179,18 @@ def test_ak_616_consistency_of_the_rows_of_a_part(world: StahlRequest) -> None:
     assert codes(check(world, csv(rohling(world), *lines))) == ["CONS_LINES_TOO_MANY"]
 
 
-def test_ak_616_cancelled_and_locked_parts(
-    world: StahlRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_ak_616_cancelled_and_locked_parts(world: StahlRequest) -> None:
     with acting_as(world.admin):
         DataRequestItem.objects.filter(pk=world.items["T-ROHLING-ST"].pk).update(
             cancelled_at=timezone.now(), cancelled_reason="part_discontinued"
         )
     assert codes(check(world, csv(rohling(world)))) == ["REF_ITEM_CANCELLED"]
     welle = {**rohling(world), ITEM_REF: world.items["T-WELLE-ST"].item_ref, OUTPUT: "4"}
-    monkeypatch.setattr(imports, "in_review", lambda item: True)
+    version = stored_version(world, "T-WELLE-ST")
     assert codes(check(world, csv({**welle, MASS: "4,1"}))) == ["CONS_PART_LOCKED"]
+    with acting_as(world.admin):
+        DatasetVersion.objects.filter(pk=version.pk).update(approved_at=timezone.now())
+    assert codes(check(world, csv({**welle, MASS: "4,1"}))) == ["CONS_PART_APPROVED"]
 
 
 def test_ak_616_units_key_has_the_share_one(world: StahlRequest) -> None:

@@ -32,7 +32,6 @@ from co2platform.platform.csvio import CsvRow, CsvTable, Finding, capped, findin
 from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.locks import LockNamespace, lock_calc_inputs_shared, lock_exclusive
 from co2platform.suppliers.entry import (
-    in_review,
     other_allocations,
     request_of,
     site_values,
@@ -47,6 +46,7 @@ from co2platform.suppliers.fields import (
 )
 from co2platform.suppliers.fields import TEXTS as FIELD_TEXTS
 from co2platform.suppliers.models import DataRequest, DataRequestItem, DatasetDraft, ImportLog
+from co2platform.suppliers.status import ItemStatus, item_states
 from co2platform.suppliers.template import (
     CHECKED,
     COLUMNS,
@@ -69,6 +69,11 @@ from co2platform.suppliers.template import (
 )
 
 KIND: Final = "supplier_values"
+# Rows of a submitted or approved part are refused whole (03 F.3; Plan P08 D5).
+LOCKED: Final[Mapping[ItemStatus, str]] = {
+    ItemStatus.SUBMITTED: "CONS_PART_LOCKED",
+    ItemStatus.APPROVED: "CONS_PART_APPROVED",
+}
 FILE_NAME_MAX: Final = 100
 ITEM_REF_PATTERN: Final = re.compile(r"P-[A-HJ-NP-Z2-9]{6}")
 LINE_FIELD: Final = re.compile(r"line-([0-9]+)-(material_key|input_mass_kg)")
@@ -93,6 +98,7 @@ TEXTS: Final[Mapping[str, str]] = {
     "CONS_UNITS_OUTPUT": "Bei Verteilung nach Stückzahl ist der Anteil immer 1.",
     "CONS_LINES_TOO_MANY": FIELD_TEXTS["E_LINES_TOO_MANY"],
     "CONS_PART_LOCKED": "Teil ist eingereicht und in Prüfung.",
+    "CONS_PART_APPROVED": "Teil ist freigegeben; eine Korrektur ist noch nicht möglich.",
     "CSV_NOTHING_TO_APPLY": "Die Datei enthält keine ausgefüllten Zeilen.",
     "H_EXAMPLE_ROW_IGNORED": "Beispielzeile übersprungen.",
     "H_ROW_EMPTY_SKIPPED": "Für dieses Teil ist nichts eingetragen. Es bleibt offen.",
@@ -501,6 +507,7 @@ def check_rows(request: DataRequest, table: CsvTable) -> Checked:
         return Checked((), tuple(found))
     groups = _groups(table.rows, found)
     items = {i.item_ref: i for i in DataRequestItem.objects.filter(data_request=request)}
+    states = item_states(items.values())
     drafts = {
         d.data_request_item_id: d
         for d in DatasetDraft.objects.filter(data_request_item__data_request=request)
@@ -520,9 +527,7 @@ def check_rows(request: DataRequest, table: CsvTable) -> Checked:
             if item is None
             else "REF_ITEM_CANCELLED"
             if item.cancelled_at is not None
-            else "CONS_PART_LOCKED"
-            if in_review(item)
-            else None
+            else LOCKED.get(states[item.pk])
         )
         if item is None or code is not None:
             found.append(finding(str(code), line=first, column=ITEM_REF, value=ref, texts=TEXTS))

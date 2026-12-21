@@ -55,9 +55,9 @@ from co2platform.suppliers.models import (
     DataRequestItem,
     Dataset,
     DatasetDraft,
-    DatasetVersion,
     SiteYear,
 )
+from co2platform.suppliers.status import ITEM_LABELS, editable, item_states
 
 MASS_STEP: Final = Decimal("0.000001")
 STEPS: Final = ("path", "share", "materials", "summary")
@@ -194,6 +194,7 @@ def start_page(actor: Actor, request_id: uuid.UUID) -> StartPage:
             d.data_request_item_id: d
             for d in DatasetDraft.objects.filter(data_request_item__in=items)
         }
+        states = item_states(items)
         site = SiteYear.objects.filter(data_year=request.data_year).exists()
     rows = tuple(
         PartRow(
@@ -201,7 +202,7 @@ def start_page(actor: Actor, request_id: uuid.UUID) -> StartPage:
             item.part_no,
             item.supplier_part_no or "",
             item.name,
-            "in Bearbeitung" if item.pk in drafts else "angefragt",
+            ITEM_LABELS[states[item.pk]],
             str(drafts[item.pk].entry_path or "") if item.pk in drafts else "",
         )
         for item in items
@@ -658,17 +659,10 @@ def _item(request_id: uuid.UUID, item_id: uuid.UUID) -> tuple[DataRequest, DataR
 
 
 def _editable(request: DataRequest, item: DataRequestItem) -> None:
-    """EDIT of 02 6.2 without the review states of P08: request open, item not cancelled, no
-    version in review."""
-    if request.status != "open" or item.cancelled_at is not None or in_review(item):
+    """EDIT of 02 6.2: request open and the item requested, in progress or returned; a submitted
+    or approved item is locked (correction after approval, RZ-63, is not built; Plan P08 D5)."""
+    if request.status != "open" or not editable(item_states([item])[item.pk]):
         raise Conflict("E_STATUS_CHANGED", text=ENTRY_TEXTS["E_STATUS_CHANGED"])
-
-
-def in_review(item: DataRequestItem) -> bool:
-    """A version of the item waits for the operator (the CSV's CONS_PART_LOCKED)."""
-    return DatasetVersion.objects.filter(
-        data_request_item=item, changes_requested_at=None, approved_at=None, retracted_at=None
-    ).exists()
 
 
 def _site_year(year: int) -> SiteYear | None:

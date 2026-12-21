@@ -1,7 +1,7 @@
 """Tables of the suppliers module that P07a builds (04 3.7, Plan P07a D4): data requests with
 items, datasets with drafts, versions, lines and revocations, site years with versions; P07b adds
-the import log of the supplier CSV. RLS K4 to K9 (02 IS-04 to IS-08, IS-10); composite keys to the
-tenant column come from same_org_fk (04 4.4)."""
+the import log of the supplier CSV, P08 the review decision and the comment. RLS K4 to K9 (02
+IS-04 to IS-08, IS-10); composite keys to the tenant column come from same_org_fk (04 4.4)."""
 
 from __future__ import annotations
 
@@ -559,3 +559,90 @@ class ImportLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.import_id} v{self.version} {self.state}"
+
+
+class Comment(models.Model):
+    """A comment, return reason or field comment on an item (03 E.13, G.4); P08 writes `return`."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    supplier_org = models.ForeignKey(
+        "accounts.Organization", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    data_request_item = models.ForeignKey(
+        "DataRequestItem", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    dataset_version = models.ForeignKey(
+        "DatasetVersion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+    kind = models.CharField(max_length=10, default="comment")
+    field_ref = models.CharField(max_length=64, null=True, blank=True)  # noqa: DJ001
+    line_no = models.SmallIntegerField(null=True, blank=True)
+    text = models.CharField(max_length=4000)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "suppliers_comment"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["supplier_org", "id"], name="suppliers_comment_supplier_org_id_id_uniq"
+            ),
+        )
+        indexes = (
+            models.Index(
+                fields=["supplier_org", "data_request_item", "created_at"],
+                name="cmt_7e4b5c4f_idx",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"suppliers_comment {self.id}"
+
+
+class ReviewDecision(models.Model):
+    """The decision on one version: approved, or changes_requested with its comment (03 G.3,
+    G.4)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    supplier_org = models.ForeignKey(
+        "accounts.Organization", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    dataset_version = models.ForeignKey(
+        "DatasetVersion", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    decision = models.CharField(max_length=17)
+    comment = models.ForeignKey(
+        "Comment",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "suppliers_review_decision"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["supplier_org", "id"],
+                name="suppliers_review_decision_supplier_org_id_id_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=["dataset_version"],
+                name="suppliers_review_decision_dataset_version_id_uniq",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"suppliers_review_decision {self.id}"
