@@ -12,6 +12,7 @@ from co2platform.calc.allocation import (
     MAX_SITE_VALUE,
     Allocation,
     AllocationKey,
+    AllocCode,
     SiteTotals,
     allocate,
     allocation_codes,
@@ -31,6 +32,7 @@ from co2platform.calc.types import (
     Variant,
 )
 from co2platform.platform.errors import ValidationFailed
+from co2platform.suppliers import fields
 from co2platform.suppliers.fields import (
     Finding,
     SiteValues,
@@ -326,3 +328,28 @@ def test_ml_04_16_wrong_line_values_are_refused(field: str, value: str, text: st
     violations = refused(clean_line, line, materials=MATERIALS)
     assert list(violations) == [field]
     assert text in violations[field]
+
+
+def test_r7a_03_a_kgm_part_weighs_one_in_the_mass_check() -> None:
+    site = clean_site({**SITE, "total_output": "1000"})
+    heavy = Allocation(part_output=Decimal("2.1"))
+    assert check_share(heavy, site=site, others=(), part_mass=None, unit="KGM") == (
+        "Ihre Masse weicht um mehr als 5 % vom Teilgewicht laut Ihrem Kunden ab.",
+    )
+    fine = Allocation(part_output=Decimal("1.04"))
+    assert check_share(fine, site=site, others=(), part_mass=None, unit="KGM") == ()
+
+
+def test_r7a_04_every_alloc_error_code_maps_to_a_field(monkeypatch: pytest.MonkeyPatch) -> None:
+    site = clean_site({**SITE, "total_output": "1000"})
+    nothing = Allocation(part_output=Decimal(0))
+    errors = refused(check_share, nothing, site=site, others=(), part_mass=None, unit="H87")
+    assert list(errors) == ["part_output"]
+    assert "größer als 0" in errors["part_output"]
+    monkeypatch.setattr(
+        fields, "allocation_codes", lambda *args, **kwargs: (AllocCode.S2_EVIDENCE_MISSING,)
+    )
+    one = Allocation(part_output=Decimal(1))
+    unknown = refused(check_share, one, site=site, others=(), part_mass=None, unit="H87")
+    assert list(unknown) == ["part_output"]
+    assert "S2_EVIDENCE_MISSING" in unknown["part_output"]

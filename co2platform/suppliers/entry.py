@@ -1,12 +1,13 @@
 """Supplier entry by form (03 PR-E): start page, site year, the steps of one part (02 RZ-48,
 RZ-49, RZ-51, RZ-65, RZ-67 with ORG and EDIT).
 
-The draft is one document of raw strings (02 IS-04): `entry_path`, `site_year_id`,
+The draft is one document of raw strings (02 IS-04): `entry_path`,
 `part_output`, `units_per_year` and `lines` (each with `line_id`, `line_type`, `material`,
 `mass_kg_per_unit`) plus `next_line_id`. Every save compares the change number of the page
 (`lock_version`, 03 GR-06 Nr. 1); "Weiter" checks the step and stores nothing on an error,
 "Zwischenspeichern" stores the raw values (GR-13). Line actions are idempotent (Q-30): a line
-id that was added or deleted already answers success without a change.
+id that was added or deleted already answers success without a change. The draft holds no
+site year id: the binding is the one site year of the request year (P07a D4).
 """
 
 from __future__ import annotations
@@ -259,6 +260,8 @@ def save_site_year(actor: Actor, request_id: uuid.UUID, values: Mapping[str, str
     authorize(actor, "RZ-67")
     seen = _seen(values)
     with acting_as(actor):
+        # D4 wants one site year per organization and year: concurrent first saves queue here
+        accounts.lock_supplier_org(actor.org_id)
         request = _request(request_id)
         site = _site_year(request.data_year)
         if site is not None:

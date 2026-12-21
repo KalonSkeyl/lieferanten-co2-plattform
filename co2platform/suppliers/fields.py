@@ -45,6 +45,11 @@ KEYS: Final[Mapping[str, str]] = {
     AllocationKey.UNITS.value: "nach Stückzahl",
     AllocationKey.MACHINE_HOURS.value: "nach Maschinenstunden",
 }
+KEY_UNITS: Final[Mapping[str, str]] = {
+    AllocationKey.MASS.value: "kg",
+    AllocationKey.UNITS.value: "Stück",
+    AllocationKey.MACHINE_HOURS.value: "Maschinenstunden",
+}
 TEXTS: Final[Mapping[str, str]] = {
     "VAL_REQUIRED": "Pflichtwert fehlt.",
     "VAL_POSITIVE": "Der Wert muss größer als 0 und höchstens {max} sein.",
@@ -61,6 +66,9 @@ TEXTS: Final[Mapping[str, str]] = {
         "Die Einsatzmassen ergeben zusammen {total} kg, das Teil wiegt {weight} kg. Der"
         " Datensatz wird so nicht verrechnet; ergänzen Sie Werkstoffzeilen."
     ),
+    "ALLOC_T_NOT_POSITIVE": (
+        "Gesamte Produktionsmenge, Anteil und Jahresmenge müssen größer als 0 sein."
+    ),
     "ALLOC_O_EXCEEDS_T": (
         "Der Anteil eines {unit} ist größer als die gesamte Produktionsmenge ({total})."
         " Prüfen Sie Einheit und Wert."
@@ -76,6 +84,9 @@ TEXTS: Final[Mapping[str, str]] = {
 }
 
 
+ALLOC_FIELDS: Final[Mapping[AllocCode, str]] = {
+    AllocCode.ALLOC_SUM_EXCEEDS_TOTAL: "units_per_year",
+}
 LINE_FORM: Final[Mapping[str, str]] = {
     "material": "material_key",
     "mass_kg_per_unit": "input_mass_kg",
@@ -241,16 +252,16 @@ def check_share(
             total_output=site.total_output,
             others=others,
             key=site.allocation_key,
-            part_mass=part_mass,
+            part_mass=part_weight(part_mass, unit),
         )
         share = allocation_share((*others, allocation), site.total_output)
     errors: dict[str, str] = {}
     for code in codes:
-        if code is AllocCode.ALLOC_O_EXCEEDS_T:
-            total = plain(site.total_output)
-            errors["part_output"] = TEXTS[code].format(unit=unit, total=total)
-        elif code is AllocCode.ALLOC_SUM_EXCEEDS_TOTAL:
-            errors["units_per_year"] = TEXTS[code].format(share=plain(share))
+        if code.is_warning:
+            continue
+        total = plain(site.total_output)
+        text = TEXTS.get(code, code.value).format(unit=unit, total=total, share=plain(share))
+        errors.setdefault(ALLOC_FIELDS.get(code, "part_output"), text)
     if errors:
         raise ValidationFailed(errors)
     return tuple(TEXTS[code] for code in codes if code.is_warning)

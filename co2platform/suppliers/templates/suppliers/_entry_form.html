@@ -13,7 +13,7 @@
 {% endfor %}</fieldset>
 {% elif page.step == "share" %}
 {% if page.site %}<p>Standortangaben {{ page.site.site_ref }} {{ page.data_year }}: gesamte Produktionsmenge {{ page.site.total_output }}.</p>{% endif %}
-{% if page.site.allocation_key.value != "units" %}<label for="id_part_output">Anteil eines {{ page.base_unit }}{% if page.part_mass %} (Teilgewicht laut Kunde: {{ page.part_mass }} kg){% endif %}</label>
+{% if page.site.allocation_key.value != "units" %}<label for="id_part_output">{% if page.site.allocation_key.value == "machine_hours" %}Maschinenstunden je {{ page.base_unit }} (Stückzeit in Stunden; 3 Minuten = 0,05){% else %}Masse eines {{ page.base_unit }} in kg{% if page.part_mass %} (Teilgewicht laut Kunde: {{ page.part_mass }} kg){% endif %}{% endif %}</label>
 <input type="text" inputmode="decimal" id="id_part_output" name="part_output" value="{{ view.values.part_output }}"{% if view.focus == "id_part_output" %} autofocus{% endif %}>{% endif %}
 <label for="id_units_per_year">Jahresmenge dieses Teils an alle Kunden (freiwillig){% if page.units_hint %}; davon an Ihren Kunden geliefert: {{ page.units_hint }}{% endif %}</label>
 <input type="text" inputmode="decimal" id="id_units_per_year" name="units_per_year" value="{{ view.values.units_per_year }}"{% if view.focus == "id_units_per_year" %} autofocus{% endif %}>

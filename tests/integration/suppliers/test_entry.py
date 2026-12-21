@@ -382,6 +382,29 @@ def test_k82_04_the_share_step_waits_for_the_lock_of_the_organization(
     assert [saved.lock_version for saved in done] == [2]
 
 
+def test_r7a_02_the_first_site_year_save_waits_for_the_lock_of_the_organization(
+    world: World, sessions: list[Session]
+) -> None:
+    holder, saver = sessions
+    holder.begin(world.supplier)  # another first save of the site year holds the organization
+    holder.run(lambda: accounts.lock_supplier_org(world.supplier.org_id))
+    done: list[bool] = []
+
+    def save() -> bool:
+        save_site_year(world.supplier, world.request_id, {**SITE, "lock_version": "0"})
+        return True
+
+    waiter = threading.Thread(target=lambda: done.append(saver.run(save)))
+    waiter.start()
+    waiter.join(timeout=1)
+    assert waiter.is_alive() and done == []  # waits before it reads or creates the site year
+    holder.commit()
+    waiter.join(timeout=30)
+    assert done == [True]
+    with acting_as(world.supplier):
+        assert SiteYear.objects.count() == 1
+
+
 def test_k82_12_two_first_saves_at_once_end_in_one_conflict(
     world: World, sessions: list[Session]
 ) -> None:

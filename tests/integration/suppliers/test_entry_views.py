@@ -250,3 +250,31 @@ def test_k82_02_the_summary_shows_the_share_finding_after_the_total_changed(
     summary = client.get(world.step("summary"))
     assert "zusammen 500 %" in summary.text
     assert f'href="{world.step("share")}">Zum Schritt' in summary.text
+
+
+@pytest.mark.parametrize(
+    ("key", "total", "share"),
+    [
+        ("mass", "Gesamte Produktionsmenge im Jahr in kg", "Masse eines H87 in kg"),
+        ("units", "Gesamte Produktionsmenge im Jahr in Stück", ""),
+        (
+            "machine_hours",
+            "Gesamte Produktionsmenge im Jahr in Maschinenstunden",
+            "Maschinenstunden je H87 (Stückzeit in Stunden",
+        ),
+    ],
+)
+def test_r7a_05_the_labels_of_total_and_share_name_the_unit_of_the_key(
+    client: Client, world: World, key: str, total: str, share: str
+) -> None:
+    client.post(f"{world.base}site-year/", {**SITE, "allocation_key": key})
+    site_page = client.get(f"{world.base}site-year/").text
+    assert f">{total}</label>" in site_page
+    client.post(
+        world.step("path"), {"action": "next", "lock_version": "0", "entry_path": "hybrid_site"}
+    )
+    step_page = client.get(world.step("share")).text
+    if share:
+        assert f"{share}" in re.search(r"<label for=\"id_part_output\">([^<]*)", step_page)[1]  # type: ignore[index]
+    else:
+        assert 'id="id_part_output"' not in step_page

@@ -250,17 +250,18 @@ def _preview(found: ProductParts, year: int, *, lock: bool) -> tuple[PreviewRow,
             supplier_org_id__in=by_org, data_year=year, status="open"
         ).values_list("supplier_org_id", flat=True)
     )
+    # PSUP and the index of the items hold per supplier: a part that moved is free at the new one
     taken = set(
         DataRequestItem.objects.filter(
             part_id__in=[p.part_id for p in found.parts], data_year=year, cancelled_at=None
-        ).values_list("part_id", flat=True)
+        ).values_list("supplier_org_id", "part_id")
     )
     rows = []
     for org_id, parts in by_org.items():
         state = states.get(org_id)
         if state is None:
             continue
-        free = tuple(part for part in parts if part.part_id not in taken)
+        free = tuple(part for part in parts if (org_id, part.part_id) not in taken)
         code = (
             "ANF_SUPPLIER_INACTIVE"
             if not state.active

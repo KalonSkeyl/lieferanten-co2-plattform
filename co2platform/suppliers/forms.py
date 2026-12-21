@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from django import forms
 
-from co2platform.suppliers.fields import KEYS
+from co2platform.calc.allocation import AllocationKey
+from co2platform.suppliers.fields import KEY_UNITS, KEYS
 
 
 class ProductRequestForm(forms.Form):
@@ -58,6 +61,17 @@ class SiteYearForm(forms.Form):
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
     )
     lock_version = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        sent = self.data.get("allocation_key") if self.is_bound else None
+        key = sent or self.initial.get("allocation_key") or AllocationKey.MASS.value
+        unit = KEY_UNITS.get(str(key), KEY_UNITS[AllocationKey.MASS.value])
+        self.fields["total_output"].label = f"Gesamte Produktionsmenge im Jahr in {unit}"
+        self.fields["total_output"].help_text = (
+            "Einheit je Verteilungsschlüssel: kg bei Gewicht, Stück bei Stückzahl,"
+            " Maschinenstunden bei Maschinenstunden."
+        )
 
     def focus(self) -> None:
         """Exactly one autofocus (07 2.2): the first field with an error, else the first."""

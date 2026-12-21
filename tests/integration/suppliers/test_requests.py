@@ -3,6 +3,7 @@ supplier, one open request per supplier and year, item copies, delivery quantiti
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import re
 import uuid
@@ -15,6 +16,7 @@ from django.utils import timezone
 
 from co2platform.accounts.models import Organization, User
 from co2platform.audit.models import AuditEvent
+from co2platform.erp.request_parts import product_parts
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import Conflict, ValidationFailed
 from co2platform.suppliers.models import DataRequest, DataRequestItem
@@ -181,3 +183,32 @@ def test_a_supplier_gets_404_on_operator_pages(client: Client, world: World) -> 
     supplier = active_user(org("Stahl S GmbH"), role="supplier_admin", email="s@example.test")
     log_in(client, supplier)
     assert client.get(f"/operator/products/{world.product_id}/data-requests/").status_code == 404
+
+
+def test_r7a_01_open_items_count_per_supplier_not_across_suppliers(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """02 PSUP: a part that moved to another supplier is requestable there, whatever the old
+    supplier has open."""
+    member = actor_of(world.member)
+    with acting_as(member):
+        found = product_parts(world.product_id)
+    assert found is not None
+    steel = [part for part in found.parts if part.part_no == "T-ROHLING-ST"]
+    monkeypatch.setattr(
+        "co2platform.suppliers.requests.product_parts",
+        lambda _id: dataclasses.replace(found, parts=tuple(steel)),
+    )
+    first = create_product_requests(member, world.product_id, values())
+    assert [c.supplier_name for c in first] == ["Stahl S GmbH"]
+    moved = dataclasses.replace(steel[0], supplier_org_id=org("Alu A GmbH").pk)
+    monkeypatch.setattr(
+        "co2platform.suppliers.requests.product_parts",
+        lambda _id: dataclasses.replace(found, parts=(moved,)),
+    )
+    page = product_request_page(member, world.product_id, data_year=2025)
+    assert [(r.supplier_name, r.part_nos, r.skip) for r in page.rows] == [
+        ("Alu A GmbH", ("T-ROHLING-ST",), "")
+    ]
+    created = create_product_requests(member, world.product_id, values())
+    assert [c.supplier_name for c in created] == ["Alu A GmbH"]
