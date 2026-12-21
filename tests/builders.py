@@ -1,4 +1,5 @@
-"""Test data of package 0 (06 13.6 Nr. 4): only example.test addresses and invented names."""
+"""Test data (06 13.6 Nr. 4): only example.test addresses and invented names; factor rows are
+the shipped seed row F-STEEL-DE with changed cells."""
 
 from __future__ import annotations
 
@@ -18,6 +19,44 @@ PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
 NEW_PASSWORD: Final = "lange-saetze-sind-gute-passwoerter"
 WRONG_PASSWORD: Final = "falsch-aber-lang-genug"
 INVITATION_LINK: Final = re.compile(r"/account/invitations/([A-Za-z0-9_-]{43})/")
+FACTOR_HEADER: Final = (
+    "factor_id;activity_key;value;unit_denominator;original_value;original_unit;region;"
+    "factor_year;valid_from;valid_to;source_name;source_version;source_dataset_id;source_url;"
+    "licence;technology_representativeness;gwp_basis;includes_processing;includes_upstream;"
+    "includes_grid_losses"
+)
+STEEL_ROW: Final = {
+    "factor_id": "F-STEEL-DE",
+    "activity_key": "steel_unalloyed",
+    "value": "1,65",
+    "unit_denominator": "KGM",
+    "original_value": "1,65",
+    "original_unit": "kg CO2e/kg",
+    "region": "DE",
+    "factor_year": "2020",
+    "valid_from": "01.01.2020",
+    "valid_to": "",
+    "source_name": "ProBas, Umweltbundesamt",
+    "source_version": "Metall\\Stahl-Blech-DE-2020, Revision 2020-09-15",
+    "source_dataset_id": "80a183e1-c97d-4aac-b56a-3467e4ddd3ea",
+    "source_url": "https://probas.example.test/80a183e1",
+    "licence": "Nutzung gemäß ProBas-Nutzungsbedingungen",
+    "technology_representativeness": "3",
+    "gwp_basis": "unknown",
+    "includes_processing": "false",
+    "includes_upstream": "true",
+    "includes_grid_losses": "",
+}
+
+
+def factor_line(**cells: str) -> str:
+    """One data line of the factor CSV: F-STEEL-DE with the given cells replaced."""
+    row = {**STEEL_ROW, **cells}
+    return ";".join(row[name] for name in FACTOR_HEADER.split(";"))
+
+
+def factor_file(*lines: str) -> bytes:
+    return "\r\n".join([FACTOR_HEADER, *lines, ""]).encode()
 
 
 def invitation_token(mail: EmailMessage) -> str:

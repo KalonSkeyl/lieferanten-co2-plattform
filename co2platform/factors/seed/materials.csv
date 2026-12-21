@@ -1,0 +1,5 @@
+material_key;name;fossil_carbon_kg_per_kg;requires_evidence;aliases
+steel_unalloyed;Stahl, unlegiert;0;false;S235JR|Baustahl
+aluminium_primary;Aluminium, primär;0;false;Primäraluminium
+copper_primary;Kupfer, primär;0;false;Kupfer
+plastic_pp;Polypropylen (PP);0,856277;false;PP|Polypropylen

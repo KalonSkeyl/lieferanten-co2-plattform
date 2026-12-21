@@ -64,3 +64,11 @@ operator_admin = ["SELF"]
 operator_member = ["SELF"]
 supplier_admin = ["SELF"]
 supplier_member = ["SELF"]
+
+[rows.RZ-79]
+title = "Emissionsfaktor anlegen, neue Version, Import-Datei prüfen"
+operator_admin = []
+
+[rows.RZ-81]
+title = "Faktorsatz als Entwurf anlegen"
+operator_admin = []

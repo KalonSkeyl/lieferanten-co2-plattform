@@ -170,6 +170,23 @@ def operator_company_name() -> str:
     return str(name or "")
 
 
+def system_operator_actor() -> Actor | None:
+    """Context of the commands of 06 11.10 (system, 02 IS-19): the first operator_admin of the
+    operator organization, as bootstrap_operator acts (Plan P03 D10); None before bootstrap."""
+    admin = (
+        User.objects.filter(org__kind=OrgKind.OPERATOR.value, role=Role.OPERATOR_ADMIN.value)
+        .exclude(status="removed")
+        .order_by("created_at", "pk")
+        .values_list("pk", "org_id")
+        .first()
+    )
+    if admin is None:
+        return None
+    return Actor(
+        user_id=admin[0], org_id=admin[1], org_kind=OrgKind.OPERATOR, role=Role.OPERATOR_ADMIN
+    )
+
+
 def active_user(user_id: uuid.UUID) -> User | None:
     """The user if he and his organization are active; None for every other case alike."""
     return (
