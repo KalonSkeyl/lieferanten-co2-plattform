@@ -13,6 +13,7 @@ from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from co2platform.accounts.selectors import operator_data
 from co2platform.platform import limits
 from co2platform.platform.access import require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
@@ -50,6 +51,7 @@ from co2platform.suppliers.requests import (
     quantities_page,
     save_quantities,
 )
+from co2platform.suppliers.review import submit_part
 from co2platform.suppliers.template import template_csv
 
 SAVED: Final = "Die Liefermengen sind gespeichert ({count} geändert)."
@@ -128,6 +130,10 @@ STEP_TEMPLATE: Final = "suppliers/entry_step.html"
 STEP_FRAGMENT: Final = "suppliers/_entry_form.html"
 SITE_SAVED: Final = "Standortangaben gespeichert."
 DRAFT_SAVED: Final = "Zwischengespeichert."
+SUBMITTED: Final = (
+    "Eingereicht. {company} prüft Ihre Angaben; Sie müssen nichts weiter tun, solange keine"
+    " Rückfrage kommt."
+)
 LABELS: Final = {
     "entry_path": "Lieferweg",
     "part_output": "Anteil eines Teils",
@@ -170,6 +176,7 @@ class StepView:
     conflict: tuple[str, ...]
     path_choices: tuple[tuple[str, str], ...]
     refusal: str = ""
+    comment: str = ""
 
     @property
     def path_label(self) -> str:
@@ -207,6 +214,7 @@ def _step_view(
     focus: str = "",
     conflict: tuple[str, ...] = (),
     refusal: str = "",
+    comment: str = "",
 ) -> StepView:
     sent = posted or {}
     errors = errors or {}
@@ -229,7 +237,7 @@ def _step_view(
     first = next(iter(errors), "")
     chosen = focus or _field_id(first) or _first_control(page, tuple(lines))
     choices = tuple(PATHS.items())
-    return StepView(page, values, tuple(lines), errors, chosen, conflict, choices, refusal)
+    return StepView(page, values, tuple(lines), errors, chosen, conflict, choices, refusal, comment)
 
 
 def _field_id(field: str) -> str:
@@ -241,6 +249,8 @@ def _field_id(field: str) -> str:
         return "line-add-material"
     if field == "action":
         return "step-next"
+    if field in ("confirmed", "trading_goods_confirmed", "supplier_comment"):
+        return f"id_{field}"
     return f"id_{field}"
 
 
@@ -368,6 +378,27 @@ def entry_step(
         return redirect_after_post(request, _step_url(data_request_id, item_id, step))
     page = entry_page(actor, data_request_id, item_id, step)
     return _render_step(request, _step_view(page, focus=_line_focus(sent["action"], page)))
+
+
+@require_POST
+def entry_submit(
+    request: HttpRequest, data_request_id: uuid.UUID, item_id: uuid.UUID
+) -> HttpResponse:
+    """03 E.8 "Teil einreichen": 303 to the part list, else the summary with the refusal."""
+    actor = require_actor()
+    sent = request.POST.dict()
+    try:
+        submit_part(actor, data_request_id, item_id, sent)
+    except ValidationFailed as error:
+        page = entry_page(actor, data_request_id, item_id, "summary")
+        view = _step_view(page, errors=error.violations, comment=sent.get("supplier_comment", ""))
+        return _render_step(request, view, status=error.status)
+    except Conflict as error:
+        page = entry_page(actor, data_request_id, item_id, "summary")
+        view = _step_view(page, refusal=error.text, comment=sent.get("supplier_comment", ""))
+        return _render_step(request, view, status=error.status)
+    messages.success(request, SUBMITTED.format(company=operator_data().company_name))
+    return redirect_after_post(request, reverse("suppliers:request-start", args=[data_request_id]))
 
 
 @require_GET

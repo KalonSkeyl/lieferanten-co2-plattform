@@ -20,6 +20,7 @@ ORG_FLD: tuple[str, ...] = ("ORG", "FLD")
 SUPPLIERS_ORG = {Role.SUPPLIER_ADMIN: ORG, Role.SUPPLIER_MEMBER: ORG}
 SUPPLIERS_EDIT = {Role.SUPPLIER_ADMIN: ORG_EDIT, Role.SUPPLIER_MEMBER: ORG_EDIT}
 ORG_OPEN: tuple[str, ...] = ("ORG", "OPEN")
+SUBMIT: tuple[str, ...] = ("ORG", "DRAFT", "COMPLETE")
 EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-02": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
     "RZ-04": {Role.OPERATOR_ADMIN: ("IMP",), Role.OPERATOR_MEMBER: ("IMP",)},
@@ -74,6 +75,7 @@ EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-47": {Role.SUPPLIER_ADMIN: ORG_OPEN, Role.SUPPLIER_MEMBER: ORG_OPEN},
     "RZ-50": SUPPLIERS_EDIT,
     "RZ-102": {Role.SUPPLIER_ADMIN: IMPORT_APPLY, Role.SUPPLIER_MEMBER: IMPORT_APPLY},
+    "RZ-54": {Role.SUPPLIER_ADMIN: SUBMIT, Role.SUPPLIER_MEMBER: SUBMIT},
 }
 
 

@@ -26,6 +26,7 @@ from django.db.models.functions import Now
 
 from co2platform.accounts import services as accounts
 from co2platform.accounts.policy import authorize
+from co2platform.accounts.selectors import operator_data
 from co2platform.calc.allocation import Allocation, AllocationKey
 from co2platform.factors.catalog import material_choices
 from co2platform.platform.access import Actor, acting_as
@@ -55,9 +56,10 @@ from co2platform.suppliers.models import (
     DataRequestItem,
     Dataset,
     DatasetDraft,
+    DatasetVersion,
     SiteYear,
 )
-from co2platform.suppliers.status import ITEM_LABELS, editable, item_states
+from co2platform.suppliers.status import ITEM_LABELS, ItemStatus, editable, item_states
 
 MASS_STEP: Final = Decimal("0.000001")
 STEPS: Final = ("path", "share", "materials", "summary")
@@ -157,6 +159,21 @@ class EntryPage:
     materials: tuple[tuple[str, str], ...]
     hints: tuple[str, ...]
     findings: tuple[Finding, ...] = ()
+    status: ItemStatus = ItemStatus.REQUESTED
+    company: str = ""
+
+    @property
+    def submittable(self) -> bool:
+        """DRAFT of 02 6.2 for the summary: a stored draft of an item that may be edited."""
+        return editable(self.status) and self.lock_version > 0
+
+    @property
+    def status_label(self) -> str:
+        return ITEM_LABELS[self.status]
+
+    @property
+    def hint_count(self) -> int:
+        return sum(1 for f in self.findings if f.warning)
 
     @property
     def number(self) -> int:
@@ -261,7 +278,7 @@ def site_year_page(actor: Actor, request_id: uuid.UUID) -> SiteYearPage:
 def save_site_year(actor: Actor, request_id: uuid.UUID, values: Mapping[str, str]) -> None:
     """RZ-67: the one site year of the request year (P07a D4), checked whole before storing."""
     authorize(actor, "RZ-67")
-    seen = _seen(values)
+    seen = seen_of(values)
     with acting_as(actor):
         # D4 wants one site year per organization and year: concurrent first saves queue here
         accounts.lock_supplier_org(actor.org_id)
@@ -273,7 +290,7 @@ def save_site_year(actor: Actor, request_id: uuid.UUID, values: Mapping[str, str
         content = {field: values.get(field, "").strip() for field in SITE_FIELDS}
         if site is None:
             if seen != 0:
-                raise _stale()
+                raise stale()
             SiteYear.objects.create(
                 supplier_org_id=actor.org_id,
                 site_id=cleaned.site_ref,
@@ -290,7 +307,7 @@ def save_site_year(actor: Actor, request_id: uuid.UUID, values: Mapping[str, str
             updated_by_id=actor.user_id,
         )
         if updated == 0:
-            raise _stale()
+            raise stale()
 
 
 def entry_page(
@@ -298,12 +315,13 @@ def entry_page(
 ) -> EntryPage:
     authorize(actor, "RZ-48")
     with acting_as(actor):
-        request, item = _item(request_id, item_id)
+        request, item = item_of(request_id, item_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
         content = {} if draft is None else dict(draft.content)
         site = site_values(request.data_year)
         materials = material_choices()
-        found = _findings(request, item, content) if step in ("materials", "summary") else ()
+        found = content_findings(request, item, content) if step in ("materials", "summary") else ()
+        status = item_states([item])[item.pk]
     path = str(content.get("entry_path", ""))
     steps = steps_of(path)
     if step not in steps:
@@ -337,6 +355,8 @@ def entry_page(
         materials=materials,
         hints=hints,
         findings=found,
+        status=status,
+        company=operator_data().company_name,
     )
 
 
@@ -345,12 +365,12 @@ def draft_findings(actor: Actor, request_id: uuid.UUID, item_id: uuid.UUID) -> t
     shows it and P08 calls it when the part is submitted."""
     authorize(actor, "RZ-48")
     with acting_as(actor):
-        request, item = _item(request_id, item_id)
+        request, item = item_of(request_id, item_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
-        return _findings(request, item, {} if draft is None else dict(draft.content))
+        return content_findings(request, item, {} if draft is None else dict(draft.content))
 
 
-def _findings(
+def content_findings(
     request: DataRequest, item: DataRequestItem, content: Mapping[str, object]
 ) -> tuple[Finding, ...]:
     site = site_values(request.data_year)
@@ -388,9 +408,9 @@ def save_entry(
     errors = raw_errors(values, fields)
     if errors:
         raise FieldErrors(errors)
-    seen = _seen(values)
+    seen = seen_of(values)
     with acting_as(actor):
-        request, item = _item(request_id, item_id)
+        request, item = item_of(request_id, item_id)
         _editable(request, item)
         if step == "share":
             # I-20 sums the drafts of all parts of the organization: one share at a time (K82-04)
@@ -401,7 +421,7 @@ def save_entry(
         if _repeated(found, content):
             return Saved(current, None, False)
         if seen != current:
-            raise _stale()
+            raise stale()
         content, next_step, hints = _apply(found, step, values, content, request, item)
         version = _store(actor, item, draft, content, seen, next_step or step)
     return Saved(version, next_step, True, hints)
@@ -445,7 +465,7 @@ def _apply(
     elif line_action == "save":
         matching = [line for line in lines if line["line_id"] == int(line_id)]
         if not matching:  # deleted in another window: the page is stale, not a repetition
-            raise _stale()
+            raise stale()
         _check_line(matching[0], int(line_id))
     elif action == "next":
         if step == "materials":
@@ -539,14 +559,27 @@ def _other_allocations(item: DataRequestItem, key: AllocationKey) -> tuple[Alloc
 def other_allocations(
     year: int, key: AllocationKey, *, exclude: Collection[uuid.UUID]
 ) -> tuple[Allocation, ...]:
-    """The stored shares of the other parts of the same site year with a quantity n (05 7.4);
+    """The shares of the other parts of the same site year with a quantity n (05 7.4): per item
+    that is not cancelled its draft, else its latest version (P07a rule 4, Plan P08 D6);
     `exclude` names the items whose share is being decided (the form: one, the CSV: its parts)."""
-    others: list[Allocation] = []
-    drafts = DatasetDraft.objects.exclude(data_request_item__in=exclude).filter(
-        entry_path="hybrid_site", data_request_item__data_year=year
+    items = DataRequestItem.objects.filter(data_year=year, cancelled_at=None).exclude(
+        pk__in=exclude
     )
-    for draft in drafts:
-        raw = {k: str(v) for k, v in dict(draft.content).items() if isinstance(v, str)}
+    raws: dict[uuid.UUID, dict[str, str]] = {}
+    for version in DatasetVersion.objects.filter(data_request_item__in=items).order_by("version"):
+        raws[version.data_request_item_id] = {
+            "entry_path": version.entry_path,
+            **version_share(version),
+        }
+    for draft in DatasetDraft.objects.filter(data_request_item__in=items):
+        content = dict(draft.content)
+        raws[draft.data_request_item_id] = {
+            k: str(v) for k, v in content.items() if isinstance(v, str)
+        }
+    others: list[Allocation] = []
+    for raw in raws.values():
+        if raw.get("entry_path") != "hybrid_site":
+            continue
         try:
             allocation = clean_share(raw, key=key)
         except ValidationFailed:
@@ -554,6 +587,14 @@ def other_allocations(
         if allocation.units_per_year is not None:
             others.append(allocation)
     return tuple(others)
+
+
+def version_share(version: DatasetVersion) -> dict[str, str]:
+    """The share of a version as the raw strings of a draft (P07a rule 3: read with clean_share)."""
+    return {
+        "part_output": "" if version.part_output is None else plain(version.part_output),
+        "units_per_year": "" if version.units_per_year is None else plain(version.units_per_year),
+    }
 
 
 def _store(
@@ -569,7 +610,7 @@ def _store(
     position = steps.index(step) + 1 if step in steps else len(steps)
     dataset_id = None if draft is None else draft.dataset_id
     if path is not None and dataset_id is None:
-        dataset_id = _dataset(actor, item)
+        dataset_id = dataset_of(actor, item)
     if draft is None:
         try:
             with transaction.atomic(using=APP_ALIAS):
@@ -584,7 +625,7 @@ def _store(
                     updated_by_id=actor.user_id,
                 )
         except IntegrityError as error:
-            raise _stale() from error
+            raise stale() from error
         DataRequestItem.objects.filter(pk=item.pk).update(draft_open=True)
         return 1
     updated = DatasetDraft.objects.filter(pk=draft.pk, lock_version=seen).update(
@@ -597,7 +638,7 @@ def _store(
         updated_by_id=actor.user_id,
     )
     if updated == 0:
-        raise _stale()
+        raise stale()
     return seen + 1
 
 
@@ -614,7 +655,7 @@ def write_draft(
     return _store(actor, item, draft, content, seen, steps[-1])
 
 
-def _dataset(actor: Actor, item: DataRequestItem) -> uuid.UUID:
+def dataset_of(actor: Actor, item: DataRequestItem) -> uuid.UUID:
     """SR-02, 03 E.3: the first save with a path finds or creates the dataset; a run reads
     datasets, so the writer takes the shared input lock first (06 6.5 Regel 3)."""
     lock_calc_inputs_shared()
@@ -650,7 +691,7 @@ def request_of(request_id: uuid.UUID) -> DataRequest:
     return request
 
 
-def _item(request_id: uuid.UUID, item_id: uuid.UUID) -> tuple[DataRequest, DataRequestItem]:
+def item_of(request_id: uuid.UUID, item_id: uuid.UUID) -> tuple[DataRequest, DataRequestItem]:
     request = request_of(request_id)
     item = DataRequestItem.objects.filter(pk=item_id, data_request=request).first()
     if item is None:
@@ -662,7 +703,11 @@ def _editable(request: DataRequest, item: DataRequestItem) -> None:
     """EDIT of 02 6.2: request open and the item requested, in progress or returned; a submitted
     or approved item is locked (correction after approval, RZ-63, is not built; Plan P08 D5)."""
     if request.status != "open" or not editable(item_states([item])[item.pk]):
-        raise Conflict("E_STATUS_CHANGED", text=ENTRY_TEXTS["E_STATUS_CHANGED"])
+        raise status_changed()
+
+
+def status_changed() -> Conflict:
+    return Conflict("E_STATUS_CHANGED", text=ENTRY_TEXTS["E_STATUS_CHANGED"])
 
 
 def _site_year(year: int) -> SiteYear | None:
@@ -677,12 +722,12 @@ def site_values(year: int) -> SiteValues | None:
     return clean_site({k: str(v) for k, v in dict(site.content).items()})
 
 
-def _seen(values: Mapping[str, str]) -> int:
+def seen_of(values: Mapping[str, str]) -> int:
     text = values.get("lock_version", "")
     if not LOCK_VERSION.fullmatch(text):
-        raise _stale()
+        raise stale()
     return int(text)
 
 
-def _stale() -> Conflict:
+def stale() -> Conflict:
     return Conflict("E_CONCURRENT_UPDATE", text=ENTRY_TEXTS["E_CONCURRENT_UPDATE"])

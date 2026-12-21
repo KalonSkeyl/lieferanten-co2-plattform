@@ -9,4 +9,16 @@
 <form id="step-form" method="post" action="{{ request.path }}" novalidate hx-post="{{ request.path }}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop">
 {% include "suppliers/_entry_form.html" %}
 </form>
+{% if page.step == "summary" and page.submittable %}
+<form id="submit-form" method="post" action="{% url 'suppliers:entry-submit' page.request_id page.item_id %}" novalidate>
+{% csrf_token %}
+<input type="hidden" name="lock_version" value="{{ page.lock_version }}">
+<label for="id_supplier_comment">Anmerkung an {{ page.company }}, etwa Ihre Antwort auf eine Rückfrage (freiwillig)</label>
+<textarea id="id_supplier_comment" name="supplier_comment" maxlength="2000"{% if view.focus == "id_supplier_comment" %} autofocus{% endif %}>{{ view.comment }}</textarea>
+<p>Mit dem Einreichen werden diese Angaben für {{ page.company }} sichtbar und können nicht mehr geändert werden. Bis {{ page.company }} entschieden hat, können Sie die Einreichung zurückziehen; Korrekturen sind danach als neue Version möglich.</p>
+<label for="id_confirmed"><input type="checkbox" id="id_confirmed" name="confirmed" value="1"{% if view.focus == "id_confirmed" %} autofocus{% endif %}> Ich bestätige die Angaben nach bestem Wissen{% if page.hint_count %} und habe die {{ page.hint_count }} Hinweise geprüft{% endif %}.</label>
+{% if view.values.entry_path == "trade_goods" %}<label for="id_trading_goods_confirmed"><input type="checkbox" id="id_trading_goods_confirmed" name="trading_goods_confirmed" value="1"{% if view.focus == "id_trading_goods_confirmed" %} autofocus{% endif %}> Wir fertigen und bearbeiten dieses Teil nicht.</label>{% endif %}
+<button type="submit" id="submit-part">Teil einreichen</button>
+</form>
+{% endif %}
 {% endblock %}

@@ -61,4 +61,9 @@ urlpatterns: list[URLPattern] = [
         views.entry_step,
         name="entry-step",
     ),
+    path(
+        "supplier/data-requests/<uuid:data_request_id>/parts/<uuid:item_id>/submit/",
+        views.entry_submit,
+        name="entry-submit",
+    ),
 ]

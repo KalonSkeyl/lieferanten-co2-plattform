@@ -42,7 +42,7 @@
 {% for line in view.lines %}<dt>Zeile {{ line.n }}</dt><dd>{{ line.material_name }}, {{ line.mass }} kg je {{ page.base_unit }}</dd>
 {% endfor %}
 </dl>
-<p>Einreichen kommt mit dem nächsten Ausbau; Ihre Angaben bleiben als Entwurf gespeichert.</p>
+{% if not page.submittable %}<p id="item-status">Status: {{ page.status_label }}</p>{% endif %}
 {% endif %}
 <button type="submit" id="step-next" name="action" value="next"{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
 <button type="submit" id="step-save" name="action" value="save_draft">Zwischenspeichern</button>

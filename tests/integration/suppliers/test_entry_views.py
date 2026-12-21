@@ -278,3 +278,24 @@ def test_r7a_05_the_labels_of_total_and_share_name_the_unit_of_the_key(
         assert f"{share}" in re.search(r"<label for=\"id_part_output\">([^<]*)", step_page)[1]  # type: ignore[index]
     else:
         assert 'id="id_part_output"' not in step_page
+
+
+def test_e8_the_summary_submits_the_part(client: Client, world: World) -> None:
+    to_materials(client, world)
+    client.post(world.step("materials"), {"action": "next", "lock_version": "2"})
+    summary = client.get(world.step("summary")).text
+    assert '<form id="submit-form"' in summary
+    assert "Ich bestätige die Angaben nach bestem Wissen." in summary
+    submit = f"{world.base}parts/{world.item_id}/submit/"
+    refused = client.post(submit, {"lock_version": "3"})
+    assert refused.status_code == 422
+    assert "Setzen Sie das Kästchen" in refused.text
+    assert autofocus_ids(refused.text) == ["id_confirmed"]
+    done = client.post(submit, {"lock_version": "3", "confirmed": "1"})
+    assert (done.status_code, done["Location"]) == (303, world.base)
+    start = client.get(world.base).text
+    assert "Eingereicht." in start
+    assert "eingereicht \u2013 in Prüfung" in start
+    after = client.get(world.step("summary")).text
+    assert '<form id="submit-form"' not in after
+    assert "Status: eingereicht \u2013 in Prüfung" in after

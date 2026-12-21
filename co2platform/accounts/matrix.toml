@@ -199,3 +199,8 @@ supplier_member = ["ORG", "EDIT"]
 title = "Lieferanten-Import übernehmen oder verwerfen"
 supplier_admin = ["OWNSTG", "FROM", "NEXP"]
 supplier_member = ["OWNSTG", "FROM", "NEXP"]
+
+[rows.RZ-54]
+title = "Entwurf einreichen"
+supplier_admin = ["ORG", "DRAFT", "COMPLETE"]
+supplier_member = ["ORG", "DRAFT", "COMPLETE"]
