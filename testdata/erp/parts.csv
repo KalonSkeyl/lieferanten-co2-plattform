@@ -1,0 +1,6 @@
+part_no;part_type;name;description;base_unit;kg_per_base_unit;material;supplier_no;supplier_name;supplier_country;supplier_part_no;purchase_year;annual_quantity;annual_value_eur
+PG-4711;product;Pumpengehäuse;Gehäuse der Kreiselpumpe KP 40;H87;;;;;;;;;
+BG-DECKEL;assembly;Deckelbaugruppe;;H87;2,16;;;;;;;;
+T-ROHLING-ST;purchased;Rohling Stahl;;H87;10;steel_unalloyed;S-STAHL;Stahlguss GmbH;DE;R-100;2025;2400;86400
+T-DECKEL-AL;purchased;Deckel Alu;;H87;2;aluminium_primary;S-ALU;Alu Werk GmbH;AT;D-7;2025;2400;31200
+T-SCHRAUBE;purchased;Schraube M8;;H87;0,02;S235JR;S-NORM;Normteile KG;DE;;2025;19200;1920

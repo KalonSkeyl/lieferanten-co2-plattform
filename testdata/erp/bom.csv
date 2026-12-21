@@ -1,0 +1,5 @@
+parent_no;pos_no;component_no;quantity;unit;base_quantity
+PG-4711;10;T-ROHLING-ST;1;H87;1
+PG-4711;20;BG-DECKEL;1;H87;1
+BG-DECKEL;10;T-DECKEL-AL;1;H87;1
+BG-DECKEL;20;T-SCHRAUBE;8;H87;1
