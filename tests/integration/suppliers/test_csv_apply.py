@@ -28,7 +28,14 @@ from co2platform.suppliers.imports import (
     discard_supplier_csv,
 )
 from co2platform.suppliers.models import DataRequest, DataRequestItem, DatasetDraft, ImportLog
-from co2platform.suppliers.template import COLUMNS, ITEM_REF, MASS, OUTPUT, UNITS
+from co2platform.suppliers.template import (
+    COLUMNS,
+    ITEM_REF,
+    MASS,
+    OUTPUT,
+    UNITS,
+    template_csv,
+)
 from tests.builders import SITE_2025, StahlRequest, active_user, actor_of, stahl_request
 from tests.integration.suppliers.test_csv_check import csv, line, rohling
 
@@ -135,16 +142,19 @@ def test_k83_06_a_draft_saved_between_check_and_write_is_not_overwritten(
     world: StahlRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Between the second check and the write only the locks of the import are held: the write
-    compares the change number the check saw, so a save in that gap refuses the whole apply."""
-    rohling_id = world.items["T-ROHLING-ST"].pk
+    compares the change number the check saw, so a save in that gap refuses the whole apply. The
+    save hits the second part, so the first part is already written when the refusal comes."""
+    rohling_id, welle_id = world.items["T-ROHLING-ST"].pk, world.items["T-WELLE-ST"].pk
     form = {"action": "next", "lock_version": "0", "entry_path": "hybrid_site"}
     save_entry(world.supplier, world.request_id, rohling_id, "path", form)
+    save_entry(world.supplier, world.request_id, welle_id, "path", form)
     import_id = staged(world, csv(rohling(world), welle(world)))
+    before = {part: (d.entry_path, d.lock_version, d.content) for part, d in drafts(world).items()}
     check_rows = imports.check_rows
 
     def saved_in_the_gap(request: DataRequest, table: CsvTable) -> Checked:
         checked = check_rows(request, table)
-        DatasetDraft.objects.filter(data_request_item=rohling_id).update(
+        DatasetDraft.objects.filter(data_request_item=welle_id).update(
             lock_version=F("lock_version") + 1, entry_path="trade_goods"
         )
         return checked
@@ -155,11 +165,8 @@ def test_k83_06_a_draft_saved_between_check_and_write_is_not_overwritten(
     assert refused.value.code == "E_CONCURRENT_UPDATE"
     assert states(world, import_id) == ["validated"]
     found = drafts(world)  # the refusal rolls the whole apply back, the simulated save too
-    assert sorted(found) == ["T-ROHLING-ST"]
-    assert (found["T-ROHLING-ST"].entry_path, found["T-ROHLING-ST"].lock_version) == (
-        "hybrid_site",
-        1,
-    )
+    assert sorted(found) == ["T-ROHLING-ST", "T-WELLE-ST"]
+    assert {part: (d.entry_path, d.lock_version, d.content) for part, d in found.items()} == before
 
 
 def csv_without_units(*rows: Mapping[str, str]) -> bytes:
@@ -232,3 +239,22 @@ def test_discard_and_the_rules_of_rz_102(world: StahlRequest) -> None:
     invalid = staged(world, csv(rohling(world, **{OUTPUT: "0"})))
     with pytest.raises(Conflict):
         discard_supplier_csv(world.supplier, invalid)
+
+
+def test_r7b_06_a_template_reloaded_unchanged_applies_nothing(world: StahlRequest) -> None:
+    """A draft the form saved, the template of it uploaded as it is: the part is unchanged, the
+    apply ends as applied_no_changes and leaves the change number alone."""
+    rohling_id = world.items["T-ROHLING-ST"].pk
+    path = {"action": "next", "lock_version": "0", "entry_path": "hybrid_site"}
+    save_entry(world.supplier, world.request_id, rohling_id, "path", path)
+    share = {"action": "next", "lock_version": "1", "part_output": "10", "units_per_year": "1000"}
+    save_entry(world.supplier, world.request_id, rohling_id, "share", share)
+    before = drafts(world)["T-ROHLING-ST"]
+    import_id = staged(world, template_csv(world.supplier, world.request_id).content)
+    with acting_as(world.supplier):
+        assert ImportLog.objects.get(import_id=import_id).counts["unchanged"] == 1
+    result = apply_supplier_csv(world.supplier, import_id)
+    assert (result.state, result.code) == ("applied_no_changes", None)
+    assert states(world, import_id) == ["validated", "applied_no_changes"]
+    after = drafts(world)["T-ROHLING-ST"]
+    assert (after.lock_version, after.content) == (before.lock_version, before.content)

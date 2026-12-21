@@ -11,10 +11,11 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Final
 
 from co2platform.accounts.policy import authorize
-from co2platform.calc.allocation import AllocationKey
+from co2platform.calc.allocation import MAX_SITE_VALUE, AllocationKey
 from co2platform.platform import csvio
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import Conflict
@@ -111,6 +112,16 @@ def _default_output(item: DataRequestItem, site: SiteValues | None) -> str:
     return "" if weight is None else plain(weight)
 
 
+def _readable(text: str) -> str:
+    """A stored number text as the form shows it ("2,80" is "2,8", as Excel keeps it); text that
+    does not read as a number stays as it is."""
+    try:
+        value = csvio.parse_number(text, scale=None, minimum=Decimal(0), maximum=MAX_SITE_VALUE)
+    except csvio.NumberError:
+        return text
+    return plain(value)
+
+
 def prefill_rows(
     item: DataRequestItem, content: Mapping[str, object], site: SiteValues | None, year: int
 ) -> list[Row]:
@@ -129,15 +140,20 @@ def prefill_rows(
     rows: list[Row] = []
     for line in lines:
         material = str(line.get("material", ""))
-        mass = str(line.get("mass_kg_per_unit", ""))
-        line_type = MATERIAL_LINE if material or mass else ""
-        rows.append({**shown, LINE_TYPE: line_type, MATERIAL: material, MASS: mass})
+        mass = _readable(str(line.get("mass_kg_per_unit", "")))
+        if material or mass:
+            rows.append({**shown, LINE_TYPE: MATERIAL_LINE, MATERIAL: material, MASS: mass})
+    rows = rows or [{**shown, LINE_TYPE: "", MATERIAL: "", MASS: ""}]
     output = content.get("part_output")
+    if site is not None and site.allocation_key is AllocationKey.UNITS:
+        written = "1"
+    else:
+        written = _readable(output) if isinstance(output, str) else _default_output(item, site)
     rows[0] |= {
         SITE: "" if site is None else site.site_ref,
         YEAR: str(year),
-        OUTPUT: str(output) if isinstance(output, str) else _default_output(item, site),
-        UNITS: str(content.get("units_per_year", "")),
+        OUTPUT: written,
+        UNITS: _readable(str(content.get("units_per_year", ""))),
         CHECKED: "",
     }
     return rows

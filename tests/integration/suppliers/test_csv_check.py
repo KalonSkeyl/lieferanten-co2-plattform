@@ -14,7 +14,7 @@ from co2platform.platform.csvio import write_excel_csv
 from co2platform.platform.errors import Conflict, Forbidden
 from co2platform.platform.models import StagedUpload
 from co2platform.suppliers import imports
-from co2platform.suppliers.entry import save_site_year
+from co2platform.suppliers.entry import save_entry, save_site_year
 from co2platform.suppliers.imports import Upload, apply_supplier_csv, check_supplier_csv
 from co2platform.suppliers.models import DataRequest, DataRequestItem, ImportLog
 from co2platform.suppliers.template import (
@@ -231,3 +231,88 @@ def test_file_errors_and_refusals(world: StahlRequest) -> None:
     with pytest.raises(Conflict) as refused:
         check(world, csv(rohling(world)))
     assert refused.value.code == "ANF_CLOSED"
+
+
+def template_rows(world: StahlRequest) -> list[dict[str, str]]:
+    """The template as the supplier gets it, one dict per data row (header names as keys)."""
+    text = template_csv(world.supplier, world.request_id).content.decode("utf-8-sig")
+    lines = text.split("\r\n")[:-1]
+    return [dict(zip(COLUMNS, line.split(";"), strict=True)) for line in lines[1:]]
+
+
+def reloaded(rows: list[dict[str, str]], columns: list[str] | None = None) -> bytes:
+    """The rows written again, as a spreadsheet program would save them."""
+    names = columns or list(COLUMNS)
+    return write_excel_csv(names, ([row.get(c, "") for c in names] for row in rows))
+
+
+def save_draft(world: StahlRequest, share: Mapping[str, str], part: str = "T-ROHLING-ST") -> None:
+    item_id = world.items[part].pk
+    form = {"action": "next", "lock_version": "0", "entry_path": "hybrid_site"}
+    save_entry(world.supplier, world.request_id, item_id, "path", form)
+    values = {"action": "save_draft", "lock_version": "1", **share}
+    save_entry(world.supplier, world.request_id, item_id, "share", values)
+
+
+@pytest.mark.parametrize("drop_column", [True, False], ids=["column absent", "cells empty"])
+def test_r7b_01_untouched_parts_are_no_entry_without_the_site_column(
+    world: StahlRequest, drop_column: bool
+) -> None:
+    """F.1: the part cells are empty or the prefill; the optional site column may be left out."""
+    rows = template_rows(world)
+    columns = [c for c in COLUMNS if c != SITE] if drop_column else list(COLUMNS)
+    for row in rows:
+        row[SITE] = ""
+    log = check(world, reloaded(rows, columns))
+    assert log.state == "invalid"
+    assert "CSV_NOTHING_TO_APPLY" in codes(log)
+    assert "VAL_REQUIRED" not in codes(log)
+    assert log.staged_upload_id is None
+
+
+def test_r7b_02_a_draft_with_empty_lines_reads_back_unchanged(world: StahlRequest) -> None:
+    """The template writes the filled lines only: empty draft lines would be equal file rows."""
+    item_id = world.items["T-ROHLING-ST"].pk
+    save_draft(world, {"part_output": "10", "units_per_year": "1000"})
+    mass = {"line-1-material_key": "steel_unalloyed", "line-1-input_mass_kg": "10,4"}
+    for step_version, action in ((2, "line_add:material:2"), (3, "line_add:material:3")):
+        values = {"action": action, "lock_version": str(step_version), **mass}
+        save_entry(world.supplier, world.request_id, item_id, "materials", values)
+    log = check(world, template_csv(world.supplier, world.request_id).content)
+    assert "CONS_DUPLICATE_ROW" not in codes(log)
+    assert (log.state, log.counts["unchanged"], log.counts["parts"]) == ("validated", 1, [])
+
+
+def test_r7b_03_the_units_key_always_prefills_the_share_one(world: StahlRequest) -> None:
+    """A stored share of an earlier key is not written back: it would fail CONS_UNITS_OUTPUT."""
+    units = {**SITE_2025, "allocation_key": "units", "total_output": "50000"}
+    save_site_year(world.supplier, world.request_id, {**units, "lock_version": "1"})
+    save_draft(world, {"part_output": "2", "units_per_year": "1000"})
+    rows = template_rows(world)
+    ref = world.items["T-ROHLING-ST"].item_ref
+    mine = next(row for row in rows if row[ITEM_REF] == ref)
+    assert mine[OUTPUT] == "1"
+    mine[MASS] = "10,5"
+    log = check(world, reloaded(rows))
+    assert (log.state, "CONS_UNITS_OUTPUT" in codes(log)) == ("validated", False)
+    assert [part["part_no"] for part in log.counts["parts"]] == ["T-ROHLING-ST"]
+
+
+def test_r7b_04_a_number_a_spreadsheet_rewrote_is_still_the_prefill(world: StahlRequest) -> None:
+    """The draft holds "2,80"; Excel keeps "2,8": the part counts as unchanged, not as edited."""
+    save_draft(world, {"part_output": "2,80", "units_per_year": "1000"})
+    item_id = world.items["T-ROHLING-ST"].pk
+    mass = {"action": "next", "lock_version": "2", "line-1-material_key": "steel_unalloyed"}
+    save_entry(
+        world.supplier,
+        world.request_id,
+        item_id,
+        "materials",
+        {**mass, "line-1-input_mass_kg": "10,40"},
+    )
+    rows = template_rows(world)
+    ref = world.items["T-ROHLING-ST"].item_ref
+    mine = next(row for row in rows if row[ITEM_REF] == ref)
+    mine |= {OUTPUT: "2,8", MASS: "10,4"}
+    log = check(world, reloaded(rows))
+    assert (log.state, log.counts["unchanged"], log.counts["parts"]) == ("validated", 1, [])

@@ -118,6 +118,13 @@ def test_q64_a_warning_of_the_form_is_the_same_hint(world: StahlRequest) -> None
     ]
 
 
+def forget_draft(world: StahlRequest, part: str = ROHLING) -> None:
+    """The draft the form stored is deleted, so the file is an entry and not "as stored" (R7b-01):
+    what the form stored was read before, the CSV then has to store the same."""
+    with acting_as(world.supplier):
+        DatasetDraft.objects.filter(data_request_item=world.items[part]).delete()
+
+
 def welle_row(world: StahlRequest, **cells: str) -> dict[str, str]:
     """A filled row of T-WELLE-ST: 4 kg per piece, 150 000 pieces a year (60 % of the total)."""
     own = {ITEM_REF: world.items[WELLE].item_ref, OUTPUT: "4", UNITS: "150000", MASS: "4,1"}
@@ -140,7 +147,9 @@ def test_k83_02_two_parts_of_one_file_share_the_total_like_two_form_saves(
     form_flow(world, SIXTY_ROHLING, LINE_1)
     by_form = welle_refusal(world)
     assert [code for code, _ in by_form] == ["ALLOC_SUM_EXCEEDS_TOTAL"]
-    log = import_report(world, csv(rohling(world, **{UNITS: "60000"}), welle_row(world)))
+    # a changed mass: a row equal to the stored draft is no entry (R7b-01), so it must differ
+    changed = rohling(world, **{UNITS: "60000", MASS: "10,5"})
+    log = import_report(world, csv(changed, welle_row(world)))
     assert (log.state, [(e["line"], e["code"]) for e in log.report]) == (
         "invalid",
         [(2, "ALLOC_SUM_EXCEEDS_TOTAL"), (3, "ALLOC_SUM_EXCEEDS_TOTAL")],
@@ -175,6 +184,7 @@ def test_k83_02_key_units_the_csv_stores_the_form_draft_without_part_output(
     form_flow(world, {"units_per_year": "1000"}, {**LINE_1, **LINE_2})
     by_form = stored(world)
     assert "part_output" not in by_form[2]
+    forget_draft(world)
     file = csv(rohling(world, **{OUTPUT: cell}), line(world, "aluminium_primary", "0,2"))
     log = import_report(world, file)
     assert (log.state, log.report) == ("validated", [])
@@ -196,6 +206,7 @@ def test_k83_02_a_kg_part_weighs_one_in_form_and_csv(
     findings = draft_findings(world.supplier, world.request_id, world.items[ROHLING].pk)
     by_form = sorted((csv_code(f.code), f.text) for f in findings)
     assert len(by_form) == hints
+    forget_draft(world)
     row = rohling(world, **{OUTPUT: "1", MASS: mass})
     log = import_report(world, csv(row))
     assert log.state == "validated"

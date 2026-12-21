@@ -305,8 +305,9 @@ def _skipped(
     part: Mapping[str, str],
     has_units: bool,
 ) -> bool:
-    """F.1: a part left as the template gave it, or emptied, is no entry; "Vorbelegung
-    geprüft" = ja takes the prefill as the entry."""
+    """F.1: a part left as the template gave it, or emptied, is no entry; every part cell is
+    empty or the prefill (an absent column reads as empty); "Vorbelegung geprüft" = ja takes the
+    prefill as the entry."""
     lines = _line_cells(rows)
     if not part[OUTPUT] and not part[UNITS] and not lines:
         return True
@@ -321,7 +322,7 @@ def _skipped(
         if any(cells)
     ]
     return (
-        all(_same(part[c], text) for c, text in zip(compared, template, strict=True))
+        all(not part[c] or _same(part[c], text) for c, text in zip(compared, template, strict=True))
         and len(template_lines) == len(lines)
         and all(
             _same(cell, text)
