@@ -8,6 +8,7 @@ from co2platform.suppliers import views
 
 app_name = "suppliers"
 urlpatterns: list[URLPattern] = [
+    path("operator/suppliers/", views.ranking, name="ranking"),
     path("operator/products/", views.products, name="products"),
     path(
         "operator/products/<uuid:product_id>/data-requests/",

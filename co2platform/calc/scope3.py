@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal, localcontext
 
@@ -193,6 +193,15 @@ def _by_value(item: tuple[str, Decimal]) -> tuple[Decimal, str]:
     return (-item[1], item[0])
 
 
+def rank_by_value(
+    values: Mapping[str, Decimal],
+) -> tuple[tuple[tuple[str, Decimal], ...], tuple[str, ...]]:
+    """05 9.2: ranked by value descending, ties by key ascending; a value of 0 is not ranked.
+    The run ranks by supplier_id, the live supplier list of 03 C.2 by supplier number (AK-061)."""
+    ranked = tuple(sorted(((k, v) for k, v in values.items() if v > 0), key=_by_value))
+    return ranked, tuple(sorted(k for k, v in values.items() if v == 0))
+
+
 def _suppliers(
     rows: list[tuple[Purchase, Position]], value_total: Decimal
 ) -> tuple[tuple[SupplierRank, ...], tuple[str, ...]]:
@@ -201,7 +210,7 @@ def _suppliers(
     for pp, p in rows:
         if p.supplier_id is not None:
             value[p.supplier_id] = value.get(p.supplier_id, Decimal(0)) + pp.value_eur
-    ranked = sorted(((s, v) for s, v in value.items() if v > 0), key=_by_value)
+    ranked, unranked = rank_by_value(value)
     out: list[SupplierRank] = []
     cum = Decimal(0)
     for supplier_id, v in ranked:
@@ -222,4 +231,4 @@ def _suppliers(
                 value_covered=percent(covered, v),
             )
         )
-    return tuple(out), tuple(sorted(s for s, v in value.items() if v == 0))
+    return tuple(out), unranked

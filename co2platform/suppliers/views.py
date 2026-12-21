@@ -28,6 +28,7 @@ from co2platform.suppliers.entry import (
 )
 from co2platform.suppliers.fields import PATHS, Finding, line_field
 from co2platform.suppliers.forms import ProductRequestForm, SiteYearForm
+from co2platform.suppliers.ranking import supplier_ranking
 from co2platform.suppliers.requests import (
     YEAR,
     create_product_requests,
@@ -38,6 +39,16 @@ from co2platform.suppliers.requests import (
 )
 
 SAVED: Final = "Die Liefermengen sind gespeichert ({count} geändert)."
+YEAR_PARAMETER: Final = re.compile(r"[0-9]{4}")
+
+
+@require_GET
+def ranking(request: HttpRequest) -> HttpResponse:
+    """03 C.2: the supplier list ranked by purchase value; `year` picks the purchase year."""
+    text = request.GET.get("year", "")
+    year = int(text) if YEAR_PARAMETER.fullmatch(text) else None
+    page = supplier_ranking(require_actor(), year=year)
+    return render_page(request, "suppliers/ranking.html", {"page": page})
 
 
 @require_GET

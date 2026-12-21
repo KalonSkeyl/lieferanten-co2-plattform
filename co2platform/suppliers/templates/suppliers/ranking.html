@@ -1,0 +1,21 @@
+{% extends "platform/base.html" %}
+{% block title %}Lieferanten nach Einkaufswert{% endblock %}
+{% block content %}
+<h1>Lieferanten nach Einkaufswert</h1>
+{% if page.years %}
+<form method="get" action="{% url 'suppliers:ranking' %}">
+<label for="ranking-year">Jahr</label>
+<select id="ranking-year" name="year">{% for year in page.years %}<option value="{{ year }}"{% if year == page.year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select>
+<button type="submit" id="ranking-show">Anzeigen</button>
+</form>
+{% endif %}
+{% if page.top_share %}<p id="ranking-summary">Top-{{ page.top_n }} decken {{ page.top_share }} % des Einkaufswerts der erfassten Kaufteile {{ page.year }} ab.</p>{% else %}<p id="ranking-summary">Keine Einkaufsdaten{% if page.year %} für {{ page.year }}{% endif %}.</p>{% endif %}
+<table id="ranking">
+<thead><tr><th scope="col">Rang</th><th scope="col">Lieferantennummer</th><th scope="col">Lieferant</th><th scope="col">Einkaufswert in €</th><th scope="col">Anteil in %</th><th scope="col">kumuliert in %</th><th scope="col">Top-{{ page.top_n }}</th><th scope="col">Kaufteile</th></tr></thead>
+<tbody>
+{% for row in page.rows %}<tr><td>{{ row.rank }}</td><td>{{ row.supplier_no }}</td><td>{{ row.name }}</td><td>{{ row.value_eur }}</td><td>{{ row.share }}</td><td>{{ row.cumulative }}</td><td>{% if row.top %}ja{% endif %}</td><td>{{ row.parts }}</td></tr>
+{% empty %}<tr><td colspan="8">Noch keine Lieferanten.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endblock %}
