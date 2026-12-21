@@ -1,0 +1,18 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if errors %}Fehler: {% endif %}Liefermengen {{ page.supplier_name }}{% endblock %}
+{% block content %}
+<h1>Liefermengen {{ page.supplier_name }} {{ page.data_year }}</h1>
+<p>Der Lieferant sieht nur die Werte der Spalte Liefermenge, nie den Vorschlag. Die Liefermenge hilft ihm beim Schätzen seiner Jahresmenge; sie geht nicht in die Berechnung ein.</p>
+<form method="post" action="{% url 'suppliers:quantities' page.request_id %}" novalidate>
+{% csrf_token %}
+{% if errors %}<div class="form-errors">{% for field, text in errors.items %}<p><a href="#{{ field }}">{{ text }}</a></p>{% endfor %}</div>{% endif %}
+<table id="quantities">
+<thead><tr><th scope="col">Teil</th><th scope="col">Name</th><th scope="col">Basiseinheit</th><th scope="col">Vorschlag</th><th scope="col">Liefermenge</th></tr></thead>
+<tbody>
+{% for row in page.rows %}<tr><td>{{ row.part_no }}</td><td>{{ row.name }}</td><td>{{ row.base_unit }}</td><td>{{ row.suggestion|default:"kein Vorschlag" }}</td><td>{% if row.started %}{{ row.value }} (Lieferant hat begonnen){% else %}<input type="text" inputmode="decimal" id="qty-{{ row.item_id }}" name="qty-{{ row.item_id }}" value="{{ row.value }}" aria-label="Liefermenge {{ row.part_no }}"{% if forloop.first %} autofocus{% endif %}>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<button type="submit" id="quantities-save">Liefermengen speichern</button>
+</form>
+{% endblock %}

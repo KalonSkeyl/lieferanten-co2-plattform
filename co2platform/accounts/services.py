@@ -324,6 +324,23 @@ def lock_supplier_org(org_id: uuid.UUID) -> str:
     return locked[0].name
 
 
+@dataclass(frozen=True, slots=True)
+class SupplierState:
+    name: str
+    active: bool
+
+
+def supplier_states(
+    org_ids: Collection[uuid.UUID], *, lock: bool
+) -> dict[uuid.UUID, SupplierState]:
+    """Name and status of supplier organizations for the PSUP check of 02 6.2 (RZ-41); with
+    lock=True under the row locks in ID order (RV-14), so a concurrent request waits. The
+    caller is inside acting_as."""
+    query = Organization.objects.filter(pk__in=org_ids, kind="supplier")
+    rows = lock_rows(query, no_key=True) if lock else query.order_by("pk")
+    return {org.pk: SupplierState(org.name, org.status == "active") for org in rows}
+
+
 def invite_supplier_user(
     actor: Actor, *, org_id: uuid.UUID, email: str, role: str
 ) -> InvitationResult:

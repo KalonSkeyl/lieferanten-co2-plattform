@@ -39,6 +39,8 @@ CONDITIONS: Final = frozenset(
         "NSELF",
         "LAST",
         "OWNLOCK",
+        "PSUP",
+        "QREQ",
     }
 )
 type Matrix = dict[str, dict[Role, tuple[str, ...]]]

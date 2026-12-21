@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from typing import Final
 
 from django.contrib.auth.hashers import make_password
@@ -14,6 +15,10 @@ from django.test import Client
 
 from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
+from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
+from co2platform.erp.models import Product
+from co2platform.factors.services import load_seed
+from co2platform.platform.access import Actor, OrgKind, Role, acting_as
 
 PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
 NEW_PASSWORD: Final = "lange-saetze-sind-gute-passwoerter"
@@ -112,3 +117,23 @@ def log_in(client: Client, user: User) -> None:
     session = client.session
     session[LOGIN_AT_KEY] = int(time.time())
     session.save()
+
+
+def actor_of(user: User) -> Actor:
+    """The actor of an active user, as the middleware builds it."""
+    kind = OrgKind(user.org.kind)
+    return Actor(user_id=user.pk, org_id=user.org_id, org_kind=kind, role=Role(user.role))
+
+
+def ak_020_product(admin: Actor) -> uuid.UUID:
+    """Seed catalog plus the AK-020 files: product PG-4711 with T-ROHLING-ST of S-STAHL
+    (purchase 2025: 2400) and T-DECKEL-AL of S-ALU; the import creates both suppliers."""
+    load_seed(admin)
+    import_id = check_erp_import(
+        admin,
+        parts=Upload("parts.csv", csv_file(ERP_PARTS_HEADER, *AK_020_PARTS)),
+        bom=Upload("bom.csv", csv_file(ERP_BOM_HEADER, *AK_020_BOM)),
+    )
+    assert apply_erp_import(admin, import_id).code is None
+    with acting_as(admin):
+        return Product.objects.get(product_no="PG-4711").pk

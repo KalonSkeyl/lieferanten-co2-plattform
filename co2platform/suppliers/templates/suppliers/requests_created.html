@@ -1,0 +1,10 @@
+{% extends "platform/base.html" %}
+{% block title %}Anfragen erstellt{% endblock %}
+{% block content %}
+<h1>Anfragen erstellt</h1>
+<p>Es wurde keine E-Mail versendet. Tragen Sie je Anfrage die Liefermengen ein.</p>
+<ul id="requests-created">
+{% for item in created %}<li>{{ item.supplier_name }}: {{ item.items }} Teil{{ item.items|pluralize:"e" }} · <a href="{% url 'suppliers:quantities' item.request_id %}">Liefermengen eintragen</a></li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -144,3 +144,13 @@ operator_admin = ["ACT", "SETUP", "NOADM", "NDUP", "NCONF"]
 [rows.RZ-101]
 title = "Sammeleinladung übernehmen oder verwerfen"
 operator_admin = ["OWNSTG", "FROM", "NEXP"]
+
+[rows.RZ-41]
+title = "Datenanfrage anlegen (auch als Sammelanfrage je Produkt)"
+operator_admin = ["PSUP"]
+operator_member = ["PSUP"]
+
+[rows.RZ-105]
+title = "Anfrageposition: Liefermenge nachtragen"
+operator_admin = ["QREQ"]
+operator_member = ["QREQ"]
