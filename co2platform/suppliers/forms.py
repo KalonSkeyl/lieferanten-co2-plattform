@@ -80,3 +80,16 @@ class SiteYearForm(forms.Form):
             field.widget.attrs.pop("autofocus", None)
             if name == names[0]:
                 field.widget.attrs["autofocus"] = True
+
+
+class SupplierImportForm(forms.Form):
+    """03 F.3: one CSV file of the template "Rechenhilfe". A present file of 0 bytes is the
+    check's CSV_EMPTY (P06b rule 7), so the field must not refuse it."""
+
+    use_required_attribute = False
+    file = forms.FileField(
+        label="Datei (CSV der Vorlage \u201eRechenhilfe\u201c)",
+        required=False,
+        allow_empty_file=True,
+        widget=forms.ClearableFileInput(attrs={"accept": ".csv,text/csv", "autofocus": True}),
+    )

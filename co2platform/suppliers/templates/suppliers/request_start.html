@@ -7,6 +7,7 @@
 <h2>Standortangaben {{ page.data_year }}</h2>
 <p>{% if page.site_saved %}gespeichert · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Ändern</a>{% else %}nicht erfasst · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Erfassen</a>{% endif %}</p>
 <h2>Teileliste</h2>
+<p>Alle Teile auf einmal: <a id="request-template" href="{% url 'suppliers:request-template' page.request_id %}">CSV-Vorlage herunterladen</a> · <a id="request-import" href="{% url 'suppliers:imports' page.request_id %}">Ausgefüllte CSV-Datei hochladen</a></p>
 <table id="parts">
 <thead><tr><th scope="col">Teilenummer</th><th scope="col">Ihre Teilenummer</th><th scope="col">Bezeichnung</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
 <tbody>

@@ -11,8 +11,9 @@ from typing import Final
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from co2platform.platform import limits
 from co2platform.platform.access import require_actor
 from co2platform.platform.errors import Conflict, ValidationFailed
 from co2platform.platform.formfields import add_violations
@@ -27,7 +28,19 @@ from co2platform.suppliers.entry import (
     start_page,
 )
 from co2platform.suppliers.fields import PATHS, Finding, line_field
-from co2platform.suppliers.forms import ProductRequestForm, SiteYearForm
+from co2platform.suppliers.forms import ProductRequestForm, SiteYearForm, SupplierImportForm
+from co2platform.suppliers.imports import (
+    TEXTS as IMPORT_TEXTS,
+)
+from co2platform.suppliers.imports import (
+    Upload,
+    apply_supplier_csv,
+    check_supplier_csv,
+    discard_supplier_csv,
+    import_page,
+    report,
+    upload_page,
+)
 from co2platform.suppliers.ranking import supplier_ranking
 from co2platform.suppliers.requests import (
     YEAR,
@@ -37,8 +50,17 @@ from co2platform.suppliers.requests import (
     quantities_page,
     save_quantities,
 )
+from co2platform.suppliers.template import template_csv
 
 SAVED: Final = "Die Liefermengen sind gespeichert ({count} geändert)."
+NO_FILE: Final = "Wählen Sie eine CSV-Datei aus."
+IMPORT_APPLIED: Final = "Die Datei ist übernommen; die Entwürfe sind gespeichert."
+IMPORT_DISCARDED: Final = "Die Datei ist verworfen und gelöscht."
+IMPORT_REFUSALS: Final[Mapping[str, tuple[int, str]]] = {
+    "IMP_STALE": (409, IMPORT_TEXTS["IMP_STALE"]),
+    "E_INVALID": (422, "Die Datei hat sich bei der erneuten Prüfung als fehlerhaft erwiesen."),
+    "IMP_DRAFT_CHANGED": (409, ""),
+}
 YEAR_PARAMETER: Final = re.compile(r"[0-9]{4}")
 
 
@@ -346,3 +368,76 @@ def entry_step(
         return redirect_after_post(request, _step_url(data_request_id, item_id, step))
     page = entry_page(actor, data_request_id, item_id, step)
     return _render_step(request, _step_view(page, focus=_line_focus(sent["action"], page)))
+
+
+@require_GET
+def request_template(request: HttpRequest, data_request_id: uuid.UUID) -> HttpResponse:
+    """03 F.2: the template "Rechenhilfe" of the request as a download (RZ-47)."""
+    found = template_csv(require_actor(), data_request_id)
+    response = HttpResponse(found.content, content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{found.name}"'
+    return response
+
+
+@require_http_methods(["GET", "POST"])
+def request_import(request: HttpRequest, data_request_id: uuid.UUID) -> HttpResponse:
+    """03 F.3 stage 1: upload, check, then the report or the preview."""
+    actor = require_actor()
+    page = upload_page(actor, data_request_id)
+    posted = request.method == "POST"
+    form = SupplierImportForm(request.POST, request.FILES) if posted else SupplierImportForm()
+    status = 422 if posted and not form.is_valid() else 200
+    if posted and form.is_valid():
+        file = request.FILES.get("file")
+        if file is None:
+            form.add_error("file", NO_FILE)
+            status = 422
+        else:
+            upload = Upload(str(file.name), file.read(limits.SUPPLIER_CSV_MAX_BYTES + 1))
+            import_id = check_supplier_csv(actor, data_request_id, upload)
+            target = reverse("suppliers:import", args=[data_request_id, import_id])
+            return redirect_after_post(request, target)
+    context = {"form": form, "page": page}
+    return render_page(request, "suppliers/import_upload.html", context, status=status)
+
+
+@require_GET
+def request_import_detail(
+    request: HttpRequest, data_request_id: uuid.UUID, import_id: uuid.UUID
+) -> HttpResponse:
+    page = import_page(require_actor(), data_request_id, import_id)
+    return render_page(request, "suppliers/import_detail.html", {"page": page})
+
+
+@require_POST
+def request_import_apply(
+    request: HttpRequest, data_request_id: uuid.UUID, import_id: uuid.UUID
+) -> HttpResponse:
+    """Stage 2; "Trotzdem übernehmen" posts force=1 after IMP_DRAFT_CHANGED (03 CT-F)."""
+    actor = require_actor()
+    page = import_page(actor, data_request_id, import_id)
+    outcome = apply_supplier_csv(actor, import_id, force=request.POST.get("force") == "1")
+    if outcome.code is None:
+        messages.success(request, IMPORT_APPLIED)
+        return redirect_after_post(
+            request, reverse("suppliers:request-start", args=[page.request_id])
+        )
+    status, text = IMPORT_REFUSALS[outcome.code]
+    context = {
+        "page": import_page(actor, data_request_id, import_id),
+        "refusal": text or outcome.findings[0].text,
+        "force": outcome.code == "IMP_DRAFT_CHANGED",
+        "findings": report(outcome.findings) if outcome.code == "E_INVALID" else [],
+    }
+    return render_page(request, "suppliers/import_detail.html", context, status=status)
+
+
+@require_POST
+def request_import_discard(
+    request: HttpRequest, data_request_id: uuid.UUID, import_id: uuid.UUID
+) -> HttpResponse:
+    actor = require_actor()
+    page = import_page(actor, data_request_id, import_id)
+    discard_supplier_csv(actor, import_id)
+    messages.success(request, IMPORT_DISCARDED)
+    return redirect_after_post(request, reverse("suppliers:request-start", args=[page.request_id]))

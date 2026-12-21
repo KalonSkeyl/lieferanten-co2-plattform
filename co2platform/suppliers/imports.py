@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Final
 
 from co2platform.accounts import services as accounts
-from co2platform.accounts.policy import authorize
+from co2platform.accounts.policy import authorize, can
 from co2platform.audit import api as audit
 from co2platform.calc.allocation import Allocation, AllocationKey
 from co2platform.factors.catalog import material_choices
@@ -604,7 +604,7 @@ def check_supplier_csv(actor: Actor, request_id: uuid.UUID, upload: Upload) -> u
         request = request_of(request_id)
         _open(request)
         checked = check_rows(request, table)
-        staged: dict[str, object] = {}
+        staged: dict[str, object] = {"counts": {"request_id": str(request.pk)}}
         if not checked.errors:
             staged = {
                 "staged_upload_id": staging.stage(
@@ -743,3 +743,74 @@ def discard_supplier_csv(actor: Actor, import_id: uuid.UUID) -> None:
         log = _locked(actor, import_id)
         next_log(log, "discarded", actor.user_id)
         staging.discard(log.staged_upload_id)
+
+
+@dataclass(frozen=True, slots=True)
+class UploadPage:
+    request_id: uuid.UUID
+    data_year: int
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewPart:
+    part_no: str
+    action: str
+    lines: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImportPage:
+    import_id: uuid.UUID
+    request_id: uuid.UUID
+    state: str
+    state_label: str
+    file_name: str
+    file_size: int
+    row_count: int
+    parts: tuple[PreviewPart, ...]
+    unchanged: int
+    report: list[dict[str, object]]
+    hints: int
+    may_apply: bool
+
+
+def upload_page(actor: Actor, request_id: uuid.UUID) -> UploadPage:
+    """RZ-50: the upload form of an open request of the own organization (03 F.3)."""
+    authorize(actor, "RZ-50")
+    with acting_as(actor):
+        request = request_of(request_id)
+        _open(request)
+    return UploadPage(request.pk, request.data_year)
+
+
+def import_page(actor: Actor, request_id: uuid.UUID, import_id: uuid.UUID) -> ImportPage:
+    """The report or the preview of an own import of the request (OWNSTG, 03 GR-11, GR-12)."""
+    authorize(actor, "RZ-50")
+    with acting_as(actor):
+        log = own_import(actor, import_id)
+    if str(log.counts.get("request_id")) != str(request_id):
+        raise NotFound()
+    parts = tuple(
+        PreviewPart(
+            str(part["part_no"]),
+            "ersetzt Ihren Entwurf" if part["replaces"] else "neuer Entwurf",
+            int(part["lines"]),
+        )
+        for part in log.counts.get("parts", [])
+        if isinstance(part, dict)
+    )
+    report = list(log.report)
+    return ImportPage(
+        import_id=log.import_id,
+        request_id=request_id,
+        state=log.state,
+        state_label=STATE_LABELS[log.state],
+        file_name=log.file_name,
+        file_size=log.file_size,
+        row_count=log.row_count,
+        parts=parts,
+        unchanged=int(log.counts.get("unchanged", 0)),
+        report=report,
+        hints=sum(1 for line in report if str(line["code"]).startswith("H_")),
+        may_apply=log.state == "validated" and can(actor, "RZ-102"),
+    )

@@ -32,6 +32,31 @@ urlpatterns: list[URLPattern] = [
         name="site-year",
     ),
     path(
+        "supplier/data-requests/<uuid:data_request_id>/template.csv",
+        views.request_template,
+        name="request-template",
+    ),
+    path(
+        "supplier/data-requests/<uuid:data_request_id>/imports/",
+        views.request_import,
+        name="imports",
+    ),
+    path(
+        "supplier/data-requests/<uuid:data_request_id>/imports/<uuid:import_id>/",
+        views.request_import_detail,
+        name="import",
+    ),
+    path(
+        "supplier/data-requests/<uuid:data_request_id>/imports/<uuid:import_id>/apply/",
+        views.request_import_apply,
+        name="import-apply",
+    ),
+    path(
+        "supplier/data-requests/<uuid:data_request_id>/imports/<uuid:import_id>/discard/",
+        views.request_import_discard,
+        name="import-discard",
+    ),
+    path(
         "supplier/data-requests/<uuid:data_request_id>/parts/<uuid:item_id>/steps/<slug:step>/",
         views.entry_step,
         name="entry-step",
