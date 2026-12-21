@@ -1,0 +1,22 @@
+{% extends "platform/base.html" %}
+{% block title %}Berechnung {{ page.product_no }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>
+<h1>Berechnung {{ page.product_no }}</h1>
+<dl id="run-head">
+<dt>Status</dt><dd id="run-status">{{ page.status }}</dd>
+<dt>Stichtag</dt><dd>{{ page.cutoff }}</dd>
+<dt>Bezugsjahr</dt><dd>{{ page.run_year }}</dd>
+</dl>
+{% if page.failure %}<p id="run-failure" role="alert">{{ page.failure }}</p>{% endif %}
+{% if page.product_status %}
+<h2>Ergebnis</h2>
+<dl id="run-result">
+<dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd>
+{% if page.pcf %}<dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd>
+<dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }} %</dd>{% endif %}
+</dl>
+<h2>Nicht nutzbare Daten</h2>
+{% if page.reasons %}<ul id="run-reasons">{% for reason in page.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p id="run-reasons">Keine.</p>{% endif %}
+{% endif %}
+{% endblock %}

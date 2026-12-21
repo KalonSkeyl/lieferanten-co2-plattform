@@ -3,10 +3,10 @@
 {% block content %}
 <h1>Produkte</h1>
 <table id="products">
-<thead><tr><th scope="col">Produktnummer</th><th scope="col">Name</th><th scope="col">Datenanfragen</th></tr></thead>
+<thead><tr><th scope="col">Produktnummer</th><th scope="col">Name</th><th scope="col">Datenanfragen</th><th scope="col">Berechnung</th></tr></thead>
 <tbody>
-{% for product_id, product_no, name in rows %}<tr><td>{{ product_no }}</td><td>{{ name }}</td><td><a href="{% url 'suppliers:product-requests' product_id %}">Anfragen für dieses Produkt erstellen</a></td></tr>
-{% empty %}<tr><td colspan="3">Noch keine Produkte. Importieren Sie zuerst Teilestamm und Stückliste.</td></tr>
+{% for product_id, product_no, name in rows %}<tr><td>{{ product_no }}</td><td>{{ name }}</td><td><a href="{% url 'suppliers:product-requests' product_id %}">Anfragen für dieses Produkt erstellen</a></td><td><form method="post" action="{% url 'runs:start' product_id %}">{% csrf_token %}<button type="submit">PCF berechnen</button></form></td></tr>
+{% empty %}<tr><td colspan="4">Noch keine Produkte. Importieren Sie zuerst Teilestamm und Stückliste.</td></tr>
 {% endfor %}
 </tbody>
 </table>
