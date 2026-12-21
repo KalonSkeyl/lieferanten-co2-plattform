@@ -11,6 +11,7 @@
 {% if page.failure %}<p id="run-failure" role="alert">{{ page.failure }}</p>{% endif %}
 {% if page.product_status %}
 <h2>Ergebnis</h2>
+<p><a id="run-pact-export" href="{% url 'reporting:pact-preview' page.run_id %}">Exportieren (PACT-Datenmodell 3.0.3)</a></p>
 <dl id="run-result">
 <dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd>
 {% if page.pcf %}<dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd>

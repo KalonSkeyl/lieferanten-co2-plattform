@@ -13,6 +13,16 @@ urlpatterns: list[URLPattern] = [
     path("operator/reports/scope3/", views.report, name="report"),
     path("operator/reports/scope3/report.csv", views.report_create, name="report-create"),
     path(
+        "operator/runs/<uuid:run_id>/exports/pact/",
+        views.pact_preview,
+        name="pact-preview",
+    ),
+    path(
+        "operator/runs/<uuid:run_id>/exports/pact.json",
+        views.pact_create,
+        name="pact-create",
+    ),
+    path(
         "operator/reports/scope3/<uuid:export_id>/report.csv",
         views.report_download,
         name="report-file",

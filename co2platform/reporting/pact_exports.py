@@ -16,10 +16,11 @@ import hashlib
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from django.db import transaction
+from django.utils import timezone
 
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.setup import company_data_at
@@ -34,11 +35,22 @@ from co2platform.platform.locks import LockNamespace, lock_exclusive
 from co2platform.platform.logging import log_event
 from co2platform.reporting import pact
 from co2platform.reporting.models import PactExport
-from co2platform.runs.selectors import export_run
+from co2platform.runs.selectors import ExportResult, display_number, export_run
+from co2platform.runs.services import latest_completed
 from co2platform.suppliers.calc_inputs import site_facts
 
 logger = logging.getLogger(__name__)
 CREATE_ROW: Final = "RZ-88"
+VIEW_ROW: Final = "RZ-87"
+WARNING_EXEMPTED: Final = (
+    "Ausschlussanteil ab 3 %: Abweichung von PACT 3.3.1.2 wird im Kommentar offengelegt."
+)
+WARNING_ESTIMATE: Final = "Schätzanteil (nur Materialherstellung) {est} %: Hinweis im Kommentar."
+WARNING_NEWER_RUN: Final = (
+    "Für dieses Produkt gibt es einen neueren Lauf ({date}). Die Datei zeigt den älteren Stand "
+    "als aktiv."
+)
+EXEMPTED_SHOWN: Final = "5 % (feste Vorgabe der Plattform, noch ohne Eingabe am Produkt)"
 FORMAT: Final = "pact"
 ATTEMPTS: Final = 3
 SAFE_NAME: Final = re.compile(r"[^A-Za-z0-9._-]")
@@ -238,3 +250,90 @@ def create_export(actor: Actor, run_id: uuid.UUID) -> ExportFile | Refused:
             },
         )
     return ExportFile(file_name(basis), content)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PactPreview:
+    """The export preview of 03 K.2 Nr. 2 and 3: every block, or the figures, the comment and
+    the warnings of the file to be made."""
+
+    run_id: uuid.UUID
+    product_no: str
+    run_year: int
+    label: str
+    blocks: tuple[pact.Block, ...]
+    figures: tuple[tuple[str, str], ...] = ()
+    comments: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+def _preview_blocks(basis: pact.Basis) -> tuple[pact.Block, ...]:
+    """The blocks of 05 13.6; without one, the schema check of the file as it would be made."""
+    if blocks := pact.blocks(basis):
+        return blocks
+    candidate = pact.footprint(basis, export_id=uuid.uuid4(), created=timezone.now(), preceding=())
+    block = pact.schema_invalid(pact.schema_errors({"data": [candidate]}), basis.run.run_id)
+    return () if block is None else (block,)
+
+
+def _figures(result: ExportResult) -> tuple[tuple[str, str], ...]:
+    dqr = result.dqr or (None, None, None)
+    return (
+        ("PCF", f"{display_number(result.pcf, 2)} kg CO2e je Stück"),
+        ("Produktmasse", f"{display_number(result.product_mass, 3)} kg"),
+        ("Primärdatenanteil (PACT)", f"{display_number(result.pds, 1)} %"),
+        (
+            "Datenqualität (PACT)",
+            f"technologisch {display_number(dqr[0], 1)}, geografisch "
+            f"{display_number(dqr[1], 1)}, zeitlich {display_number(dqr[2], 1)}",
+        ),
+        ("Ausschlussanteil", EXEMPTED_SHOWN),
+    )
+
+
+def _warnings(result: ExportResult, newer: dt.datetime | None) -> tuple[str, ...]:
+    """03 K.2 Nr. 3: block 2 always (fixed 5 %, D3), block 3 with an estimated share; with a
+    newer completed run of the product the note of 03 PR-K.A2 (no block, K88-04)."""
+    found = [WARNING_EXEMPTED]
+    if result.pcf_estimated > 0:
+        found.append(WARNING_ESTIMATE.format(est=display_number(result.est_share, 1)))
+    if newer is not None:
+        date = timezone.localtime(newer).strftime("%d.%m.%Y")
+        found.append(WARNING_NEWER_RUN.format(date=date))
+    return tuple(found)
+
+
+def _newer_run_cutoff(basis: pact.Basis) -> dt.datetime | None:
+    """The cutoff of the last completed run of the product when it is not this run."""
+    product_id = basis.run.product_id
+    latest = None if product_id is None else latest_completed("product", product_id)
+    if latest is None or latest == basis.run.run_id:
+        return None
+    newest = export_run(latest)
+    return None if newest is None else newest.cutoff
+
+
+def preview(actor: Actor, run_id: uuid.UUID, refused: Refused | None = None) -> PactPreview:
+    """RZ-87: the preview of a run; with `refused` the blocks found at creation (03 K.2 Nr. 4,
+    the same block list)."""
+    authorize(actor, VIEW_ROW)
+    with acting_as(actor):
+        basis = basis_of(run_id)
+        blocks = refused.blocks if refused is not None else _preview_blocks(basis)
+        newer = None if blocks else _newer_run_cutoff(basis)
+    head = PactPreview(
+        run_id=run_id,
+        product_no=basis.product.product_no if basis.product else "",
+        run_year=basis.run.run_year,
+        label=pact.LABEL,
+        blocks=blocks,
+    )
+    result = basis.run.result
+    if blocks or result is None:
+        return head
+    return replace(
+        head,
+        figures=_figures(result),
+        comments=pact.comments(basis),
+        warnings=_warnings(result, newer),
+    )

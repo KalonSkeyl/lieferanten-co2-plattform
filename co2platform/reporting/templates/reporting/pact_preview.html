@@ -1,0 +1,21 @@
+{% extends "platform/base.html" %}
+{% block title %}PACT-Export {{ preview.product_no }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'runs:run' preview.run_id %}">Zum Lauf</a></p>
+<h1>{{ preview.label }}</h1>
+<p>Produkt {{ preview.product_no }}, Bezugsjahr {{ preview.run_year }}, Lauf {{ preview.run_id }}</p>
+{% if preview.blocks %}
+<h2>Export gesperrt</h2>
+<ul id="pact-blocks">{% for block in preview.blocks %}<li><code>{{ block.code }}</code> {{ block.text }}</li>
+{% endfor %}</ul>
+{% else %}
+<dl id="pact-figures">{% for label, value in preview.figures %}<dt>{{ label }}</dt><dd>{{ value }}</dd>
+{% endfor %}</dl>
+<ul id="pact-warnings">{% for warning in preview.warnings %}<li>{{ warning }}</li>
+{% endfor %}</ul>
+<h2>Kommentar der Datei</h2>
+<ol id="pact-comment" lang="en">{% for text in preview.comments %}<li>{{ text }}</li>
+{% endfor %}</ol>
+<form method="post" action="{% url 'reporting:pact-create' preview.run_id %}">{% csrf_token %}<button type="submit">Datei erzeugen</button></form>
+{% endif %}
+{% endblock %}
