@@ -33,7 +33,7 @@ from co2platform.suppliers.models import (
     SiteYearVersion,
     VersionLine,
 )
-from co2platform.suppliers.review import Submitted, submit_part
+from co2platform.suppliers.review import Submitted, retract_version, submit_part
 from tests.builders import SITE_2025, StahlRequest, stahl_request
 from tests.integration.suppliers.test_csv_check import csv, rohling
 from tests.probe.sessions import Session
@@ -163,20 +163,33 @@ def test_sr_16_a_site_year_version_is_reused_until_the_site_year_changes(
     world: StahlRequest,
 ) -> None:
     submit(world, "T-ROHLING-ST", fill(world, "T-ROHLING-ST"))
-    welle = fill(world, "T-WELLE-ST", output="4")
+    submit(world, "T-WELLE-ST", fill(world, "T-WELLE-ST", output="4"))
+    with acting_as(world.supplier):
+        reused = list(SiteYearVersion.objects.order_by("version"))
+        shared = {v.site_year_version_id for v in DatasetVersion.objects.all()}
+    assert len(reused) == 1  # the second submission found the unchanged site year frozen
+    assert shared == {reused[0].pk}
     values = {**SITE_2025, "total_output": "2000000", "lock_version": "1"}
     save_site_year(world.supplier, world.request_id, values)
-    submit(world, "T-WELLE-ST", welle)
+    retract_version(world.supplier, world.request_id, item_id(world, "T-ROHLING-ST"))
+    saved = save_entry(
+        world.supplier, world.request_id, item_id(world, "T-ROHLING-ST"), "materials",
+        {"action": "next", "lock_version": "0"},
+    )  # fmt: skip
+    submit(world, "T-ROHLING-ST", saved.lock_version)
     with acting_as(world.supplier):
         frozen = list(SiteYearVersion.objects.order_by("version"))
         versions = {
-            v.data_request_item_id: v.site_year_version_id for v in DatasetVersion.objects.all()
+            (v.data_request_item_id, v.version): v.site_year_version_id
+            for v in DatasetVersion.objects.all()
         }
     assert [(s.version, s.total_output) for s in frozen] == [
         (1, Decimal("1000000.000000")),
         (2, Decimal("2000000.000000")),
     ]
-    assert versions[item_id(world, "T-WELLE-ST")] == frozen[1].pk
+    assert versions[(item_id(world, "T-WELLE-ST"), 1)] == frozen[0].pk
+    assert versions[(item_id(world, "T-ROHLING-ST"), 1)] == frozen[0].pk
+    assert versions[(item_id(world, "T-ROHLING-ST"), 2)] == frozen[1].pk
 
 
 def test_ak_153_and_ak_144_the_confirmations_are_required(world: StahlRequest) -> None:

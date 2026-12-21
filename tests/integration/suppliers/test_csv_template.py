@@ -10,7 +10,7 @@ from co2platform.platform.errors import Conflict, Forbidden
 from co2platform.suppliers.entry import save_entry, save_site_year
 from co2platform.suppliers.models import DataRequest, DataRequestItem
 from co2platform.suppliers.template import COLUMNS, template_csv
-from tests.builders import SITE_2025, StahlRequest, stahl_request
+from tests.builders import SITE_2025, StahlRequest, stahl_request, stored_version
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -103,3 +103,16 @@ def test_only_for_the_supplier_of_an_open_request(world: StahlRequest) -> None:
     with pytest.raises(Conflict) as refused:
         template_csv(world.supplier, world.request_id)
     assert refused.value.code == "ANF_CLOSED"
+
+
+@pytest.mark.parametrize("stamp", ["", "approved_at"], ids=["submitted", "approved"])
+def test_r8_01_a_submitted_or_approved_part_is_not_in_the_template(
+    world: StahlRequest, stamp: str
+) -> None:
+    """03 F.2 Nr. 3: the items submitted or approved are left out."""
+    refs = {row[0] for row in rows(world)}
+    assert world.items["T-WELLE-ST"].item_ref in refs
+    stored_version(world, "T-WELLE-ST", stamp=stamp)
+    found = {row[0] for row in rows(world)}
+    assert world.items["T-WELLE-ST"].item_ref not in found
+    assert world.items["T-ROHLING-ST"].item_ref in found

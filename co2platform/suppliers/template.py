@@ -22,6 +22,7 @@ from co2platform.platform.errors import Conflict
 from co2platform.suppliers.entry import draft_lines, prefill_line, request_of, site_values
 from co2platform.suppliers.fields import SiteValues, part_weight, plain
 from co2platform.suppliers.models import DataRequest, DataRequestItem, DatasetDraft
+from co2platform.suppliers.status import ItemStatus, item_states
 
 ITEM_REF: Final = "Positionskennung"
 PART_NO: Final = "Teilenummer Kunde"
@@ -160,15 +161,18 @@ def prefill_rows(
 
 
 def template_items(request: DataRequest) -> list[tuple[DataRequestItem, dict[str, object]]]:
-    """F.2 Nr. 3: the items not cancelled whose path is hybrid_site or not chosen yet, with the
-    content of their draft; callers are inside acting_as."""
+    """F.2 Nr. 3: the items not cancelled and not submitted or approved whose path is hybrid_site
+    or not chosen yet, with the content of their draft; callers are inside acting_as."""
     items = DataRequestItem.objects.filter(data_request=request, cancelled_at=None)
+    states = item_states(items)
     drafts = {
         draft.data_request_item_id: draft
         for draft in DatasetDraft.objects.filter(data_request_item__in=items)
     }
     found: list[tuple[DataRequestItem, dict[str, object]]] = []
     for item in items.order_by("part_no"):
+        if states[item.pk] in (ItemStatus.SUBMITTED, ItemStatus.APPROVED):
+            continue
         draft = drafts.get(item.pk)
         if draft is not None and draft.entry_path not in (None, "hybrid_site"):
             continue

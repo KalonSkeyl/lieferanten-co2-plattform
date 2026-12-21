@@ -3,17 +3,26 @@ the selector of approved versions that P09 loads."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from django.test import Client
 
 from co2platform.accounts.models import User
+from co2platform.calc import formulas
 from co2platform.calc.codes import Code
 from co2platform.calc.types import Unusable
+from co2platform.erp.models import SupplierVersion
 from co2platform.factors.models import FactorSetVersion
 from co2platform.factors.sets import activate_factor_set, publish_factor_set
 from co2platform.platform.access import acting_as
-from co2platform.suppliers.entry import save_site_year
-from co2platform.suppliers.review import approved_versions, preview_text, unusable_reason
+from co2platform.suppliers.entry import save_entry, save_site_year
+from co2platform.suppliers.review import (
+    approved_versions,
+    preview_text,
+    review_page,
+    unusable_reason,
+)
 from tests.builders import SITE_2025, StahlRequest, log_in, stahl_request, stored_version
 from tests.integration.suppliers.test_review_status import status
 from tests.integration.suppliers.test_submit import fill, submit
@@ -104,3 +113,33 @@ def test_k84_02_the_selector_for_p09_gives_every_approved_version_latest_first(
         (latest.pk, 2, 2025),
         (first.pk, 1, 2025),
     ]
+
+
+def test_r8_02_a_trade_goods_preview_uses_the_country_of_the_supplier_from_the_erp(
+    world: StahlRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """05 2.5: without a site the lines are priced in the supplier's country of the ERP, as the
+    run does: the country handed to the formula follows the ERP entry."""
+    activate_seed(world)
+    item = world.items["T-WELLE-ST"].pk
+    step = {"action": "next", "lock_version": "0", "entry_path": "trade_goods"}
+    saved = save_entry(world.supplier, world.request_id, item, "path", step)
+    cells = {"line-1-material_key": "steel_unalloyed", "line-1-input_mass_kg": "4,1"}
+    form = {"action": "next", "lock_version": str(saved.lock_version), **cells}
+    saved = save_entry(world.supplier, world.request_id, item, "materials", form)
+    done = submit(world, "T-WELLE-ST", saved.lock_version, trading_goods_confirmed="1")
+    seen: list[str] = []
+    real = formulas.hybrid
+
+    def spy(*args: Any) -> Any:
+        seen.append(args[-1])
+        return real(*args)
+
+    monkeypatch.setattr(formulas, "hybrid", spy)
+    with acting_as(world.admin):
+        review_page(world.admin, done.version_id)
+        SupplierVersion.objects.create(
+            supplier_org_id=world.supplier.org_id, version=2, name="Stahl S GmbH", country="FR"
+        )
+        review_page(world.admin, done.version_id)
+    assert seen == ["DE", "FR"]

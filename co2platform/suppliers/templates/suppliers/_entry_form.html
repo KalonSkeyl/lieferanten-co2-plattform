@@ -29,11 +29,11 @@
 <label for="id_line-{{ line.line_id }}-input_mass_kg">Einsatzmasse in kg je {{ page.base_unit }}<span class="u-visually-hidden">, Zeile {{ line.n }}</span></label>
 {% if line.mass_error %}<p id="id_line-{{ line.line_id }}-input_mass_kg_error">{{ line.mass_error }}</p>{% endif %}
 <input type="text" inputmode="decimal" id="id_line-{{ line.line_id }}-input_mass_kg" name="line-{{ line.line_id }}-input_mass_kg" value="{{ line.mass }}"{% if line.mass_error %} aria-invalid="true"{% endif %}{% if view.focus == line.mass_id %} autofocus{% endif %}>
-<button type="submit" id="line-{{ line.line_id }}-save" name="action" value="line_save:{{ line.line_id }}">Zeile speichern<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
-<button type="submit" id="line-{{ line.line_id }}-delete" name="action" value="line_delete:{{ line.line_id }}">Zeile löschen<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
+{% if page.writable %}<button type="submit" id="line-{{ line.line_id }}-save" name="action" value="line_save:{{ line.line_id }}">Zeile speichern<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
+<button type="submit" id="line-{{ line.line_id }}-delete" name="action" value="line_delete:{{ line.line_id }}">Zeile löschen<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>{% endif %}
 </div>
 {% endfor %}
-<button type="submit" id="line-add-material" name="action" value="line_add:material:{{ page.next_line_id }}"{% if view.focus == "line-add-material" %} autofocus{% endif %}>Werkstoff hinzufügen</button>
+{% if page.writable %}<button type="submit" id="line-add-material" name="action" value="line_add:material:{{ page.next_line_id }}"{% if view.focus == "line-add-material" %} autofocus{% endif %}>Werkstoff hinzufügen</button>{% endif %}
 {% else %}
 <dl id="summary">
 <dt>Lieferweg</dt><dd>{{ view.path_label }}</dd>

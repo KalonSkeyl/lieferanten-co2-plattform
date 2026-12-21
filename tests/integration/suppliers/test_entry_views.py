@@ -345,3 +345,24 @@ def test_k84_01_the_summary_of_a_locked_part_shows_its_data_and_no_write_buttons
     assert 'id="step-save"' not in page
     assert f'href="{world.base}">Zur Teileliste</a>' in page
     assert f"Status: {'freigegeben' if approved else 'eingereicht \u2013 in Prüfung'}" in page
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_r8_03_the_materials_step_of_a_locked_part_has_no_line_buttons(
+    client: Client, world: World, approved: bool
+) -> None:
+    to_materials(client, world)
+    assert 'id="line-add-material"' in client.get(world.step("materials")).text
+    client.post(world.step("materials"), {"action": "next", "lock_version": "2"})
+    submit = f"{world.base}parts/{world.item_id}/submit/"
+    assert client.post(submit, {"lock_version": "3", "confirmed": "1"}).status_code == 303
+    if approved:
+        operator = actor_of(User.objects.get(email="a@example.test"))
+        with acting_as(operator):
+            version_id = DatasetVersion.objects.get(data_request_item_id=world.item_id).pk
+        decide_version(operator, version_id, Action.APPROVE, {})
+    page = client.get(world.step("materials")).text
+    assert 'id="line-1-title"' in page
+    for button in ("line-add-material", "-save", "-delete", "step-next"):
+        assert f'id="{button}"' not in page
+        assert f'id="line-1{button}"' not in page

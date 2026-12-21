@@ -32,6 +32,7 @@ from co2platform.platform.csvio import CsvRow, CsvTable, Finding, capped, findin
 from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.locks import LockNamespace, lock_calc_inputs_shared, lock_exclusive
 from co2platform.suppliers.entry import (
+    base_content,
     other_allocations,
     request_of,
     site_values,
@@ -527,24 +528,31 @@ def check_rows(request: DataRequest, table: CsvTable) -> Checked:
             if item is None
             else "REF_ITEM_CANCELLED"
             if item.cancelled_at is not None
-            else LOCKED.get(states[item.pk])
+            else None
         )
         if item is None or code is not None:
             found.append(finding(str(code), line=first, column=ITEM_REF, value=ref, texts=TEXTS))
             continue
+        locked = LOCKED.get(states[item.pk])
         part = _part_values(rows, found)
         if part is None:
+            if locked is not None:
+                found.append(finding(locked, line=first, column=ITEM_REF, value=ref, texts=TEXTS))
             continue
         draft = drafts.get(item.pk)
-        content = {} if draft is None else dict(draft.content)
+        # A locked part has no draft: "no entry" is judged against its newest version (F.3).
+        content = base_content(item, draft)[0] if locked else {} if draft is None else draft.content
         if _skipped(item, content, context.site, context.year, rows, part, has_units):
             empty = not (part[OUTPUT] or part[UNITS] or _line_cells(rows))
-            if draft is None or empty:
+            if (draft is None and locked is None) or empty:
                 found.append(
                     finding("H_ROW_EMPTY_SKIPPED", line=first, column=ITEM_REF, texts=TEXTS)
                 )
             else:
                 unchanged += 1
+            continue
+        if locked is not None:
+            found.append(finding(locked, line=first, column=ITEM_REF, value=ref, texts=TEXTS))
             continue
         candidate = _candidate(item, draft, rows, part, context, found)
         if candidate is not None:

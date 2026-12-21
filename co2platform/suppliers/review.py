@@ -45,6 +45,7 @@ from co2platform.calc.types import (
     Unusable,
     Variant,
 )
+from co2platform.erp.calc_inputs import supplier_inputs
 from co2platform.factors.calc_inputs import factor_inputs
 from co2platform.factors.catalog import material_choices
 from co2platform.platform import csvio
@@ -642,8 +643,13 @@ def _preview(version: DatasetVersion, item: DataRequestItem, stored: list[Versio
         return preview_text([PREVIEW_TEXTS["NO_FACTOR_SET"]])
     year, end = item.data_year, dt.date(item.data_year, 12, 31)
     frozen = version.site_year_version
-    country = default_country() if frozen is None else frozen.country
     supplier_id = str(version.supplier_org_id)
+    # As the run does (05 2.5): the supplier's country and flags from the ERP as of now; without
+    # an entry the own country, or the country of the frozen site.
+    known = {s.supplier_id: s for s in supplier_inputs(now)}.get(supplier_id)
+    own = default_country() if frozen is None else frozen.country
+    supplier = known or Supplier(supplier_id=supplier_id, country=own)
+    country = supplier.country
     site = None
     if frozen is not None and version.scope1 is not None and version.s2_rest is not None:
         site = SiteBlock(
@@ -686,7 +692,7 @@ def _preview(version: DatasetVersion, item: DataRequestItem, stored: list[Versio
     )
     master = MasterData(
         parts=(part,),
-        suppliers=(Supplier(supplier_id=supplier_id, country=country),),
+        suppliers=(supplier,),
         datasets=(dataset,),
         factor_set=inputs.factor_set,
         factors=tuple(inputs.factors.values()),

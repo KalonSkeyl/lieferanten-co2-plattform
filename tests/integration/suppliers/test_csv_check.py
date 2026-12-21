@@ -316,3 +316,26 @@ def test_r7b_04_a_number_a_spreadsheet_rewrote_is_still_the_prefill(world: Stahl
     mine |= {OUTPUT: "2,8", MASS: "10,4"}
     log = check(world, reloaded(rows))
     assert (log.state, log.counts["unchanged"], log.counts["parts"]) == ("validated", 1, [])
+
+
+@pytest.mark.parametrize("stamp", ["", "approved_at"], ids=["submitted", "approved"])
+def test_r8_01_a_locked_part_left_as_the_template_gave_it_is_no_error(
+    world: StahlRequest, stamp: str
+) -> None:
+    """03 F.2 Nr. 3, F.3: an older file with T-WELLE-ST unchanged and T-ROHLING-ST filled is
+    accepted after T-WELLE-ST was submitted; a changed T-WELLE-ST stays an error."""
+    old = template_rows(world)
+    ref = world.items["T-ROHLING-ST"].item_ref
+    mine = next(row for row in old if row[ITEM_REF] == ref)
+    mine |= {OUTPUT: "10", UNITS: "1000", LINE_TYPE: "Werkstoff", MATERIAL: "steel_unalloyed"}
+    mine[MASS] = "10,4"
+    stored_version(world, "T-WELLE-ST", stamp=stamp)
+    log = check(world, reloaded(old))
+    assert (log.state, "CONS_PART_LOCKED" in codes(log)) == ("validated", False)
+    assert "CONS_PART_APPROVED" not in codes(log)
+    assert [part["part_no"] for part in log.counts["parts"]] == ["T-ROHLING-ST"]
+    welle = next(row for row in old if row[ITEM_REF] == world.items["T-WELLE-ST"].item_ref)
+    welle[MASS] = "4,2"
+    expected = "CONS_PART_APPROVED" if stamp else "CONS_PART_LOCKED"
+    found = [code for code in codes(check(world, reloaded(old))) if code != "H_EXAMPLE_ROW_IGNORED"]
+    assert found == [expected]
