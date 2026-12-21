@@ -28,7 +28,7 @@ from co2platform.reporting.dashboard import (
     report_text,
 )
 from co2platform.reporting.exports import export_run, record_export
-from co2platform.runs.selectors import Scope3Values, display_number, scope3_result
+from co2platform.runs.selectors import PLACEHOLDER, Scope3Values, display_number, scope3_result
 from co2platform.runs.services import latest_completed, reference_year
 
 REPORT_ROW: Final = "RZ-89"
@@ -36,6 +36,9 @@ TITLE: Final = "Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile"
 COLUMNS: Final = ("Kennzahl", "Wert", "Einheit", "Erläuterung")
 UNDEFINED: Final = "nicht definiert"
 NO_RUN: Final = "Für {year} gibt es keinen Scope-3-Lauf."  # 03 K.3 Nr. 2, RPT_NO_SCOPE3_RUN
+RUN_CHANGED: Final = (
+    "Der Bericht gehört nicht mehr zum jüngsten Scope-3-Lauf. Laden Sie die Seite neu."
+)
 COMPLETE: Final = {True: "ja", False: "nein", None: "nicht bestimmbar"}
 
 
@@ -84,10 +87,15 @@ class _Form:
         return f"{display_number(value, 2)} EUR" if self.display else f"{plain(value)} EUR"
 
 
-def _head(values: Scope3Values) -> list[ReportRow]:
+def _estimate(values: Scope3Values, f: _Form) -> str:
+    """EST_share_s3 for the report text in the form of the caller, a dash where undefined."""
+    return PLACEHOLDER if values.est_share is None else f.number(values.est_share, 1)
+
+
+def _head(values: Scope3Values, f: _Form) -> list[ReportRow]:
     cutoff = timezone.localtime(values.cutoff).isoformat(timespec="seconds")
     return [
-        ReportRow(TITLE, "", "", report_text(values)),
+        ReportRow(TITLE, "", "", report_text(_estimate(values, f))),
         ReportRow("Bezugsjahr", str(values.run_year), "", ""),
         ReportRow("Stichtag", cutoff, "", ""),
         ReportRow("Lauf-ID", str(values.run_id), "", ""),
@@ -199,7 +207,7 @@ def report_rows(values: Scope3Values, *, display: bool = False) -> tuple[ReportR
     page (`display`)."""
     form = _Form(display)
     return (
-        *_head(values),
+        *_head(values, form),
         *_emissions(values, form),
         *_quality(values, form),
         *_coverage(values, form),
@@ -207,25 +215,36 @@ def report_rows(values: Scope3Values, *, display: bool = False) -> tuple[ReportR
     )
 
 
+def _completed_values() -> Scope3Values | None:
+    """Inside acting_as: the report values of the last completed Scope 3 run, None without a
+    completed run or without its result; the one condition of the matrix cell RZ-89 (RUNC), for
+    the page and for the creation."""
+    run_id = latest_completed("scope3")
+    return None if run_id is None else scope3_result(run_id)
+
+
 def report_page(actor: Actor) -> ReportPage:
     """GET /operator/reports/scope3/ (AK-777: the rows of the CSV as a table)."""
     authorize(actor, REPORT_ROW)
     with acting_as(actor):
-        run_id = latest_completed("scope3")
-        values = None if run_id is None else scope3_result(run_id)
+        values = _completed_values()
     if values is None:
         return ReportPage(None, (), NO_RUN.format(year=reference_year()))
     return ReportPage(values.run_id, report_rows(values, display=True), "")
 
 
-def create_report(actor: Actor) -> uuid.UUID:
-    """POST "Bericht erzeugen": the protocol row with export.created; 409 RPT_NO_SCOPE3_RUN."""
+def create_report(actor: Actor, run_id: uuid.UUID | None) -> uuid.UUID:
+    """POST "Bericht erzeugen" for the run the page showed (`run_id` of the form): the protocol
+    row with export.created; 409 RPT_NO_SCOPE3_RUN without a usable run, 409 RPT_RUN_CHANGED when
+    the run of the form is no longer the current one; both before anything is written."""
     authorize(actor, REPORT_ROW)
     with acting_as(actor):
-        run_id = latest_completed("scope3")
-        if run_id is None:
+        values = _completed_values()
+        if values is None:
             raise Conflict("RPT_NO_SCOPE3_RUN", text=NO_RUN.format(year=reference_year()))
-        return record_export(actor, run_id)
+        if run_id != values.run_id:
+            raise Conflict("RPT_RUN_CHANGED", text=RUN_CHANGED)
+        return record_export(actor, values.run_id)
 
 
 def report_file(actor: Actor, export_id: uuid.UUID) -> ReportFile:

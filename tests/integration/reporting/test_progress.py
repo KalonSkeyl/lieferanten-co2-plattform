@@ -98,11 +98,13 @@ def test_the_target_is_reached_by_the_data_coverage_and_not_by_the_purchase_shar
     assert target_text(None).endswith("Ziel nicht erreicht.")
 
 
-def test_the_delivery_state_counts_only_items_of_the_year_and_not_cancelled(
+def test_the_delivery_state_counts_only_items_of_the_year(
     demo: tuple[Actor, Demo],
 ) -> None:
     """06 5.3: one entry per supplier organization with items of B (the demo requests the parts
-    of PG-4711 from S-STAHL and S-ALU, T-KABEL-CU is only purchased); another year is empty."""
+    of PG-4711 from S-STAHL and S-ALU, T-KABEL-CU is only purchased); another year is empty. The
+    filter on `cancelled_at` is not exercised here: no service cancels an item and the tests of
+    this app create no rows of suppliers."""
     admin, built = demo
     with acting_as(admin):
         found = request_status_by_supplier(built.data_year)

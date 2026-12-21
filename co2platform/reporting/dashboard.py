@@ -132,9 +132,10 @@ def share_row(label: str, value: Decimal | None) -> ShareRow:
     return ShareRow(label, percent(value), bar)
 
 
-def report_text(values: Scope3Values) -> str:
-    """The fixed report text of 05 9 with EST_share_s3 (one place, 03 K.3 Nr. 4)."""
-    return REPORT_TEXT.format(est=display_number(values.est_share, 1) or PLACEHOLDER)
+def report_text(est: str) -> str:
+    """The fixed report text of 05 9 with EST_share_s3 (one place, 03 K.3 Nr. 4) as formatted by
+    the caller: display form on the page, export normal form in the file (05 11.5)."""
+    return REPORT_TEXT.format(est=est)
 
 
 def _shares(values: Scope3Values) -> tuple[ShareRow, ...]:
@@ -189,7 +190,7 @@ def _scope3_tile(
             if values.procurement_coverage is None
             else PROCUREMENT_NOTE.format(year=values.run_year)
         ),
-        report_text=report_text(values),
+        report_text=report_text(display_number(values.est_share, 1) or PLACEHOLDER),
         comparison=() if comparison is None else comparison_rows(comparison, SCOPE3_SUBJECT),
         hotspots=tuple(table for table in tables if table is not None),
     )

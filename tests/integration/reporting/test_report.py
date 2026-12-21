@@ -69,10 +69,11 @@ def test_the_report_csv_is_the_expected_file_of_the_demo(
 ) -> None:
     """AK-322, AK-319: file name, header "Kennzahl; Wert; Einheit; Erläuterung", one row per
     figure of 05 9.3, emissions in t and kg; numbers in the export normal form (05 11.5) after
-    the places of K.3; UTF-8 with BOM and CRLF (06 10.6). AK-865: no prefill row at k = 0."""
+    the places of K.3; UTF-8 with BOM and CRLF (06 10.6). AK-865: no prefill row at k = 0. A
+    second GET gives the same bytes and no new protocol row or audit entry (R10a-04)."""
     admin, _ = demo
     run_id = start_scope3(client)
-    answer = client.post(CREATE)
+    answer = client.post(CREATE, {"run_id": str(run_id)})
     assert answer.status_code == 303
     with acting_as(admin):
         export = ReportExport.objects.get()
@@ -97,6 +98,11 @@ def test_the_report_csv_is_the_expected_file_of_the_demo(
     assert content.decode("utf-8-sig") == expected.replace("\n", "\r\n")
     assert "davon unverändert bestätigte Vorbelegungen" not in expected
     assert "Stahl S GmbH" not in expected
+    again = client.get(answer["Location"])
+    assert again.content == content
+    with acting_as(admin):
+        assert ReportExport.objects.count() == 1
+        assert AuditEvent.objects.filter(action="export.created").count() == 1
     # Q-52 (K87-02): not "am gesamten Einkauf"; the sum of the imported purchase values of B
     # (the fixed report text of 05 9 keeps its words).
     assert "Anteil an den importierten Einkaufsdaten;100;%;" in expected
@@ -154,6 +160,7 @@ def test_the_report_page_shows_the_rows_of_the_csv(
     assert f'<a href="{REPORT}">Bericht Scope 3 ansehen und erzeugen</a>' in dashboard
     page = client.get(REPORT).content.decode()
     assert f'<form method="post" action="{CREATE}">' in page
+    assert f'<input type="hidden" name="run_id" value="{run_id}">' in page
     assert f'<th scope="row">Lauf-ID</th><td>{run_id}</td>' in page
     assert "<caption>Bericht Scope 3</caption>" in page
     assert '<th scope="row">Emissionen</th><td>123,097</td><td>t CO2e</td>' in page
@@ -192,16 +199,43 @@ def test_the_report_keeps_the_last_completed_scope3_run_after_unfinished_ones(
     session.rollback()
     page = client.get(REPORT).content.decode()
     assert f'<th scope="row">Lauf-ID</th><td>{completed}</td>' in page
-    assert client.post(CREATE).status_code == 303
+    assert client.post(CREATE, {"run_id": str(completed)}).status_code == 303
     with acting_as(admin):
         assert ReportExport.objects.get().run_id == completed
+
+
+def test_a_report_is_only_created_for_the_run_the_page_showed(
+    client: Client, demo: tuple[Actor, Demo]
+) -> None:
+    """R10a-02: the form names the shown run; a missing, malformed, unknown or no longer
+    current run id is 409 as an error page with neither protocol row nor audit entry, and the
+    run of the form is the run of the row (not the last one at the time of the POST)."""
+    admin, _ = demo
+    shown = start_scope3(client)
+    newer = start_scope3(client)
+    assert newer != shown
+    for data in (
+        {},
+        {"run_id": "not-a-uuid"},
+        {"run_id": str(uuid.uuid7())},
+        {"run_id": str(shown)},
+    ):
+        answer = client.post(CREATE, data)
+        assert answer.status_code == 409, data
+        assert "<html" in answer.content.decode()
+    with acting_as(admin):
+        assert ReportExport.objects.count() == 0
+        assert AuditEvent.objects.filter(action="export.created").count() == 0
+    assert client.post(CREATE, {"run_id": str(newer)}).status_code == 303
+    with acting_as(admin):
+        assert ReportExport.objects.get().run_id == newer
 
 
 def test_an_unknown_export_and_a_supplier_get_404(client: Client, demo: tuple[Actor, Demo]) -> None:
     """An export id without a row is 404; a supplier_member gets 404 for every report address
     (accounts.middleware AREAS; RZ-89 has no supplier cells)."""
-    start_scope3(client)
-    location = client.post(CREATE)["Location"]
+    run_id = start_scope3(client)
+    location = client.post(CREATE, {"run_id": str(run_id)})["Location"]
     unknown = f"/operator/reports/scope3/{uuid.uuid7()}/report.csv"
     assert client.get(unknown).status_code == 404
     supplier = Client()

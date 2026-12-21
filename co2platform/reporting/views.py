@@ -39,8 +39,12 @@ def report(request: HttpRequest) -> HttpResponse:
 @require_POST
 def report_create(request: HttpRequest) -> HttpResponse:
     """POST "Bericht erzeugen" (RZ-89): protocol and audit, then 303 to the file of the export;
-    409 RPT_NO_SCOPE3_RUN as error page (06 9.6)."""
-    export_id = create_report(require_actor())
+    409 RPT_NO_SCOPE3_RUN or RPT_RUN_CHANGED as error page (06 9.6); the form names the run."""
+    try:
+        run_id: uuid.UUID | None = uuid.UUID(request.POST.get("run_id", ""))
+    except ValueError:
+        run_id = None
+    export_id = create_report(require_actor(), run_id)
     return redirect_after_post(request, reverse("reporting:report-file", args=[export_id]))
 
 
