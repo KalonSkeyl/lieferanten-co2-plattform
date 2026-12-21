@@ -27,6 +27,7 @@ class LockNamespace(IntEnum):
     CALC_INPUTS = 1
     ERP_IMPORT = 2
     FACTOR_IMPORT = 4
+    INVITATION_IMPORT = 5
 
 
 def try_lock_calc_run() -> bool:

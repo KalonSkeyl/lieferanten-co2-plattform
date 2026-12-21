@@ -4,6 +4,7 @@
 <h1>Lieferanten</h1>
 {% if organizations.may_list_operator_users %}<p><a href="{% url 'accounts:operator-users' %}">Nutzer der Betreiber-Organisation</a></p>{% endif %}
 {% if organizations.may_import_erp %}<p><a href="{% url 'erp:import-upload' %}">ERP-Import</a></p>{% endif %}
+{% if organizations.may_invite_bulk %}<p><a href="{% url 'erp:invitations-upload' %}">Sammeleinladung</a></p>{% endif %}
 {% if organizations.may_create %}<p><a href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a></p>{% endif %}
 {% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
 {% if organizations.rows %}

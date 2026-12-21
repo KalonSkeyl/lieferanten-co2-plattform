@@ -136,3 +136,11 @@ operator_member = ["OWNSTG", "FROM", "NEXP"]
 title = "Stücklisten-Import übernehmen oder verwerfen"
 operator_admin = ["OWNSTG", "FROM", "NEXP"]
 operator_member = ["OWNSTG", "FROM", "NEXP"]
+
+[rows.RZ-17]
+title = "Sammeleinladung: Datei prüfen"
+operator_admin = ["ACT", "SETUP", "NOADM", "NDUP", "NCONF"]
+
+[rows.RZ-101]
+title = "Sammeleinladung übernehmen oder verwerfen"
+operator_admin = ["OWNSTG", "FROM", "NEXP"]

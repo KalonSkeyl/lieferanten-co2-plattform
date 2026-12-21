@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -53,6 +54,7 @@ class OrganizationList:
     may_list_operator_users: bool
     may_assign_erp_number: bool
     may_import_erp: bool
+    may_invite_bulk: bool
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,17 @@ def known_supplier_admins(org_id: uuid.UUID) -> QuerySet[User]:
     """The administrators that make a supplier "not first" (03 D.1 FIRST): active ones and
     invited ones with an open, unexpired invitation. Form and service share this one condition
     (R3-06); it reads only account tables, so it runs with or without an actor."""
-    return User.objects.filter(org_id=org_id, role=Role.SUPPLIER_ADMIN.value).filter(
+    return User.objects.filter(org_id=org_id).filter(_known_admin())
+
+
+def orgs_with_known_admins(org_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """FIRST for many suppliers in one query (Sammeleinladung, RV-04)."""
+    found = User.objects.filter(org_id__in=org_ids).filter(_known_admin())
+    return set(found.values_list("org_id", flat=True))
+
+
+def _known_admin() -> Q:
+    return Q(role=Role.SUPPLIER_ADMIN.value) & (
         Q(status="active")
         | Q(status="invited", invitations__status="open", invitations__expires_at__gt=Now())
     )
@@ -125,6 +137,7 @@ def list_organizations(actor: Actor) -> OrganizationList:
         may_list_operator_users=can(actor, "RZ-09"),
         may_assign_erp_number=can(actor, "RZ-05"),
         may_import_erp=can(actor, "RZ-33"),
+        may_invite_bulk=can(actor, "RZ-17"),
     )
 
 

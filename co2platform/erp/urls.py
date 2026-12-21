@@ -21,4 +21,20 @@ urlpatterns: list[URLPattern] = [
         views.import_discard,
         name="import-discard",
     ),
+    path("operator/invitations/imports/", views.invitations_upload, name="invitations-upload"),
+    path(
+        "operator/invitations/imports/<uuid:import_id>/",
+        views.invitations_detail,
+        name="invitations",
+    ),
+    path(
+        "operator/invitations/imports/<uuid:import_id>/apply/",
+        views.invitations_apply,
+        name="invitations-apply",
+    ),
+    path(
+        "operator/invitations/imports/<uuid:import_id>/discard/",
+        views.invitations_discard,
+        name="invitations-discard",
+    ),
 ]

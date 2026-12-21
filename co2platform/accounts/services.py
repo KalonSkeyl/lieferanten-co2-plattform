@@ -13,6 +13,7 @@ import re
 import secrets
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -38,6 +39,7 @@ from co2platform.accounts.selectors import (
     known_supplier_admins,
     open_invitations,
     operator_data,
+    orgs_with_known_admins,
     password_fingerprint,
     setup_complete,
 )
@@ -72,6 +74,49 @@ TEXTS: Final = {
     "E_OPERATOR_EXISTS": "Betreiber besteht bereits.",
     "E_PASSWORD_CURRENT_WRONG": "Das aktuelle Passwort ist nicht richtig.",
 }
+
+
+# Row errors of the Sammeleinladung (03 D.7, CT-D7); NDUP has no code there (Plan P06b D14).
+BULK_TEXTS: Final = {
+    "INV_SUPPLIER_INACTIVE": "Lieferant {number} ist deaktiviert.",
+    "INV_SUPPLIER_HAS_ADMIN": (
+        "Lieferant {number} hat einen aktiven Administrator; weitere Personen lädt dieser ein."
+    ),
+    "INV_EMAIL_INVALID": "Keine gültige E-Mail-Adresse.",
+    "INV_EMAIL_DUPLICATE": "Adresse kommt auch in Dateizeile {n} vor.",
+    "INV_EMAIL_IN_ORG": "Adresse hat bereits einen Zugang bei Lieferant {number}.",
+    "INV_EMAIL_TAKEN": "Adresse hat bereits einen Zugang bei {org}.",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class BulkLine:
+    """One data row of the Sammeleinladung with the organization of its ERP number."""
+
+    line: int
+    number: str
+    org_id: uuid.UUID
+    email: str
+
+
+@dataclass(frozen=True, slots=True)
+class BulkRow:
+    line: int
+    number: str
+    org_id: uuid.UUID
+    email: str
+    role: str
+
+
+@dataclass(frozen=True, slots=True)
+class BulkRefusal:
+    """A row error; the caller words it with BULK_TEXTS[code].format(**params)."""
+
+    line: int
+    field: str
+    value: str
+    code: str
+    params: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -312,6 +357,113 @@ def invite_supplier_user(
         )
         send_after_commit([mail])
     return InvitationResult(email=address)
+
+
+def check_bulk_invitations(
+    lines: Sequence[BulkLine], *, lock: bool
+) -> tuple[list[BulkRow], list[BulkRefusal]]:
+    """RZ-17 per file row (ACT, NOADM, NDUP, NCONF, address, duplicates) and the role of RV-04
+    in file order: supplier_admin while the organization has no known admin, counting earlier
+    rows. With lock=True under the row locks of the organizations (RV-14, apply)."""
+    orgs_query = Organization.objects.filter(
+        pk__in={line.org_id for line in lines}, kind=OrgKind.SUPPLIER.value
+    )
+    orgs = {org.pk: org for org in (lock_rows(orgs_query, no_key=True) if lock else orgs_query)}
+    with_admin = set(
+        User.objects.filter(
+            org_id__in=orgs, role=Role.SUPPLIER_ADMIN.value, status="active"
+        ).values_list("org_id", flat=True)
+    )
+    known = orgs_with_known_admins(orgs.keys())
+    addresses: dict[int, str] = {}
+    refusals: list[BulkRefusal] = []
+
+    def refuse(line: BulkLine, field: str, value: str, code: str, **params: str) -> None:
+        refusals.append(BulkRefusal(line.line, field, value, code, params))
+
+    for line in lines:
+        org = orgs[line.org_id]
+        if org.status != "active":
+            refuse(line, "number", line.number, "INV_SUPPLIER_INACTIVE", number=line.number)
+        elif org.pk in with_admin:
+            refuse(line, "number", line.number, "INV_SUPPLIER_HAS_ADMIN", number=line.number)
+        try:
+            addresses[line.line] = clean_email(line.email)
+        except ValidationFailed:
+            refuse(line, "email", line.email, "INV_EMAIL_INVALID")
+    first_line: dict[str, int] = {}
+    for line in lines:
+        if line.line in addresses:
+            first_line.setdefault(addresses[line.line], line.line)
+    holders = {
+        email: (org_id, name)
+        for email, org_id, name in User.objects.filter(email__in=first_line)
+        .exclude(status="removed")
+        .values_list("email", "org_id", "org__name")
+    }
+    rows: list[BulkRow] = []
+    refused = {refusal.line for refusal in refusals}
+    for line in lines:
+        address = addresses.get(line.line)
+        if address is None:
+            continue
+        if first_line[address] != line.line:
+            refuse(line, "email", line.email, "INV_EMAIL_DUPLICATE", n=str(first_line[address]))
+        elif address in holders and holders[address][0] == line.org_id:
+            refuse(line, "email", line.email, "INV_EMAIL_IN_ORG", number=line.number)
+        elif address in holders:
+            refuse(line, "email", line.email, "INV_EMAIL_TAKEN", org=str(holders[address][1]))
+        elif line.line not in refused:
+            first = line.org_id not in known
+            known.add(line.org_id)
+            role = Role.SUPPLIER_ADMIN if first else Role.SUPPLIER_MEMBER
+            rows.append(BulkRow(line.line, line.number, line.org_id, address, role.value))
+    return rows, sorted(refusals, key=lambda r: (r.line, r.field))
+
+
+def create_bulk_invitations(
+    actor: Actor, rows: Sequence[BulkRow], *, import_id: uuid.UUID, sha256_hex: str, row_count: int
+) -> None:
+    """RZ-101 apply (03 D.7): all invitations of a checked file in the caller's transaction, the
+    rows checked by check_bulk_invitations(lock=True) just before; user.invited per row and
+    invitation.bulk_created once (AU-08, AU-09); all mails in one batch after commit."""
+    authorize(actor, "RZ-17")
+    operator = operator_data()
+    orgs = {org.pk: org for org in Organization.objects.filter(pk__in={r.org_id for r in rows})}
+    mails: list[OutgoingMail] = []
+    for row in rows:
+        user, invitation, mail = _create_invitation(
+            org=orgs[row.org_id],
+            email=row.email,
+            role=Role(row.role),
+            created_by=actor.user_id,
+            operator=operator,
+        )
+        mails.append(mail)
+        audit.record(
+            action="user.invited",
+            object_type="user",
+            object_id=user.pk,
+            actor_user_id=actor.user_id,
+            actor_org_id=actor.org_id,
+            supplier_org_id=row.org_id,
+            new={
+                "role": row.role,
+                "expires_at": invitation.expires_at.isoformat(),
+                "inviter_org_kind": actor.org_kind.value,
+                "inviter_role": actor.role.value,
+                "email_domain": row.email.partition("@")[2],
+            },
+        )
+    audit.record(
+        action="invitation.bulk_created",
+        object_type="invitation_import",
+        object_id=import_id,
+        actor_user_id=actor.user_id,
+        actor_org_id=actor.org_id,
+        new={"sha256": sha256_hex, "rows": row_count, "invitations": len(rows)},
+    )
+    send_after_commit(mails)
 
 
 def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) -> bool:

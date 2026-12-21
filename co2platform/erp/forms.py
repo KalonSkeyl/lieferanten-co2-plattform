@@ -19,3 +19,12 @@ class ErpImportForm(forms.Form):
         required=False,
         widget=forms.ClearableFileInput(attrs=CSV_INPUT),
     )
+
+
+class InvitationImportForm(forms.Form):
+    use_required_attribute = False
+    file = forms.FileField(
+        label="Datei (CSV mit ERP-Lieferantennummer und E-Mail-Adresse)",
+        required=False,
+        widget=forms.ClearableFileInput(attrs={**CSV_INPUT, "autofocus": True}),
+    )
