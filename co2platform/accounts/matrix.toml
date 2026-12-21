@@ -230,6 +230,11 @@ title = "Berechnungslauf für ein Produkt starten"
 operator_admin = []
 operator_member = []
 
+[rows.RZ-86]
+title = "Berechnungslauf für alle Produkte oder für Scope 3 starten"
+operator_admin = []
+operator_member = []
+
 [rows.RZ-87]
 title = "Berechnungslauf und Ergebnis ansehen"
 operator_admin = []

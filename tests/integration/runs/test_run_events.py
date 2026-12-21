@@ -22,7 +22,6 @@ from django.test.utils import CaptureQueriesContext
 from co2platform.audit.models import AuditEvent
 from co2platform.calc.engine import calculate_product
 from co2platform.calc.types import ProductResult as CalcResult
-from co2platform.calc.types import RunFailure
 from co2platform.erp.models import Product
 from co2platform.platform.access import acting_as
 from co2platform.platform.errors import TEXTS, Conflict, Forbidden, NotFound
@@ -137,7 +136,7 @@ def test_i_18_the_run_copy_gives_the_stored_result_again(world: StahlRequest) ->
         if query["sql"].startswith("SELECT") and " FROM " in query["sql"]
     ]
     assert [m.group(1) for m in tables if m] == ["runs_run", "runs_run_snapshot"]
-    assert not isinstance(again, RunFailure)
+    assert isinstance(again, CalcResult)
     values = result_values(again)
     with acting_as(world.admin):
         stored = ProductResult.objects.filter(run_id=run_id).values(*values).get()

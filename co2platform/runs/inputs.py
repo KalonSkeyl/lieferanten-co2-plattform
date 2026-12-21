@@ -1,5 +1,6 @@
-"""The loader of a product run (04 7.2, 05 2.13; 06 6.5): ERP, supplier and factor inputs at
-the cutoff, put together as calc types. Callers are inside acting_as (operator)."""
+"""The loaders of a product run and of a Scope 3 run (04 7.2, 05 2.12, 2.13; 06 6.5): ERP,
+supplier and factor inputs at the cutoff, put together as calc types. Callers are inside
+acting_as (operator)."""
 
 from __future__ import annotations
 
@@ -8,10 +9,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from co2platform.calc.types import MasterData, PartType, ProductRunInput, RunParameters
-from co2platform.erp.calc_inputs import product_inputs, supplier_inputs
+from co2platform.calc.types import (
+    MasterData,
+    Part,
+    PartType,
+    ProductRunInput,
+    RunParameters,
+    Scope3RunInput,
+)
+from co2platform.erp.calc_inputs import product_inputs, purchase_inputs, supplier_inputs
 from co2platform.factors.calc_inputs import factor_inputs
-from co2platform.suppliers.calc_inputs import dataset_inputs
+from co2platform.suppliers.calc_inputs import DatasetInputs, dataset_inputs
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -35,6 +43,16 @@ class LoadedInput:
     site_year_version_ids: tuple[uuid.UUID, ...]
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LoadedScope3:
+    """Everything calc needs for the purchases of B, and the versions the run copy names."""
+
+    inputs: Scope3RunInput
+    params: RunParameters
+    dataset_version_ids: tuple[uuid.UUID, ...]
+    site_year_version_ids: tuple[uuid.UUID, ...]
+
+
 def run_parameters(cutoff: datetime, settings: Settings) -> RunParameters:
     """05 2.13: cutoff_date is the date of the cutoff in Europe/Berlin, B = its year - 1."""
     cutoff_date = cutoff.astimezone(BERLIN).date()
@@ -51,27 +69,54 @@ def run_parameters(cutoff: datetime, settings: Settings) -> RunParameters:
 def load_product_input(
     product_no: str, cutoff: datetime, factor_set_version_id: uuid.UUID, settings: Settings
 ) -> LoadedInput | None:
-    """None if the product has no live version at the cutoff. Without the factor set version
-    (not published at the cutoff) MasterData.factor_set is None and calc answers
-    RUN_FACTOR_SET_MISSING (05 5.3)."""
+    """None if the product has no live version at the cutoff."""
     erp = product_inputs(product_no, cutoff)
     if erp is None:
         return None
+    master, datasets = _master(erp.parts, cutoff, factor_set_version_id)
+    return LoadedInput(
+        inputs=ProductRunInput(product=erp.product, boms=erp.boms, master=master),
+        params=run_parameters(cutoff, settings),
+        dataset_version_ids=datasets.dataset_version_ids,
+        site_year_version_ids=datasets.site_year_version_ids,
+    )
+
+
+def load_scope3_input(
+    cutoff: datetime, factor_set_version_id: uuid.UUID, settings: Settings
+) -> LoadedScope3:
+    """05 9.1: the purchases of B with their parts and all BOMs read once (collecting loader,
+    P09a review rule 2), then datasets, factors and suppliers as for a product run."""
     params = run_parameters(cutoff, settings)
-    purchased = [p.part_id for p in erp.parts if p.part_type is PartType.PURCHASED]
-    supplier_ids = {p.supplier_id for p in erp.parts if p.supplier_id is not None}
+    erp = purchase_inputs(params.run_year, cutoff)
+    master, datasets = _master(erp.parts, cutoff, factor_set_version_id)
+    return LoadedScope3(
+        inputs=Scope3RunInput(
+            purchases=erp.purchases,
+            procurement_total_eur=erp.procurement_total_eur,
+            master=master,
+        ),
+        params=params,
+        dataset_version_ids=datasets.dataset_version_ids,
+        site_year_version_ids=datasets.site_year_version_ids,
+    )
+
+
+def _master(
+    parts: tuple[Part, ...], cutoff: datetime, factor_set_version_id: uuid.UUID
+) -> tuple[MasterData, DatasetInputs]:
+    """Datasets of the purchased parts, the factor set and the suppliers of the parts. Without
+    the factor set version (not published at the cutoff) MasterData.factor_set is None and calc
+    answers RUN_FACTOR_SET_MISSING (05 5.3)."""
+    purchased = [p.part_id for p in parts if p.part_type is PartType.PURCHASED]
+    supplier_ids = {p.supplier_id for p in parts if p.supplier_id is not None}
     datasets = dataset_inputs(purchased, cutoff)
     factors = factor_inputs(cutoff, version_id=factor_set_version_id)
     master = MasterData(
-        parts=erp.parts,
+        parts=parts,
         suppliers=tuple(s for s in supplier_inputs(cutoff) if s.supplier_id in supplier_ids),
         datasets=datasets.datasets,
         factor_set=None if factors is None else factors.factor_set,
         factors=() if factors is None else tuple(factors.factors.values()),
     )
-    return LoadedInput(
-        inputs=ProductRunInput(product=erp.product, boms=erp.boms, master=master),
-        params=params,
-        dataset_version_ids=datasets.dataset_version_ids,
-        site_year_version_ids=datasets.site_year_version_ids,
-    )
+    return master, datasets

@@ -1,8 +1,10 @@
-"""The product run (04 4.5, 05 10.4, 12.1; 06 6.4, 6.5): pre-check, T1 under the try-lock with
-the cutoff from the database, T2 load, calculate and store, T3 the abort; the status is derived
-when read. Synchronous in the request (06 6.4); a view calls start_run without a transaction.
+"""The product run and the Scope 3 run (04 4.5, 05 9, 10.4, 12.1; 06 6.4, 6.5): pre-check, T1
+under the try-lock with the cutoff from the database, T2 load, calculate and store, T3 the
+abort; the status is derived when read. Synchronous in the request (06 6.4); a view calls
+start_run or start_scope3_run without a transaction.
 
-Plan P09a: one product per call; P09b stores positions and hotspots (runs.results).
+Plan P09a: one product per call; P09b stores positions and hotspots (runs.results) and adds the
+Scope 3 run over the purchases of B with the same T1 to T3 (Plan P09b D6).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from dataclasses import dataclass
 from time import monotonic
 from typing import Any, Final
 
+from django.db.models import Q
 from django.db.transaction import TransactionManagementError
 from django.utils import timezone
 
@@ -25,8 +28,16 @@ from co2platform.audit import api as audit
 from co2platform.calc.codes import Code
 from co2platform.calc.engine import ENGINE_SPEC_VERSION, calculate_product
 from co2platform.calc.numbers import exact_sum
+from co2platform.calc.scope3 import calculate_scope3
 from co2platform.calc.types import ProductResult as CalcResult
-from co2platform.calc.types import ProductRunInput, RunFailure, RunParameters, Status
+from co2platform.calc.types import (
+    ProductRunInput,
+    RunFailure,
+    RunParameters,
+    Scope3RunInput,
+    Status,
+)
+from co2platform.calc.types import Scope3Result as CalcScope3
 from co2platform.erp.calc_inputs import product_no
 from co2platform.factors.sets import active_version_id
 from co2platform.platform import limits
@@ -34,12 +45,34 @@ from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.db_context import in_transaction
 from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.locks import try_lock_calc_run
-from co2platform.runs.inputs import LoadedInput, Settings, load_product_input
-from co2platform.runs.models import ProductResult, Run, RunEvent, RunSnapshot
-from co2platform.runs.results import PRODUCT_DIMENSIONS, store_hotspots, store_positions
+from co2platform.runs.inputs import (
+    LoadedInput,
+    LoadedScope3,
+    Settings,
+    load_product_input,
+    load_scope3_input,
+)
+from co2platform.runs.models import (
+    ProductResult,
+    Run,
+    RunEvent,
+    RunSnapshot,
+    Scope3Result,
+    SupplierRank,
+)
+from co2platform.runs.results import (
+    PRODUCT_DIMENSIONS,
+    SCOPE3_DIMENSIONS,
+    rank_values,
+    scope3_hotspots,
+    scope3_values,
+    store_hotspots,
+    store_positions,
+)
 from co2platform.runs.snapshot import dump, load
 
 START_ROW: Final = "RZ-85"
+SCOPE3_ROW: Final = "RZ-86"
 VIEW_ROW: Final = "RZ-87"
 TRY_LOCK_RETRIES: Final = 3
 TRY_LOCK_PAUSE_S: Final = 0.2
@@ -87,46 +120,60 @@ class RunNotStarted(Conflict):
 
 @dataclass(frozen=True, slots=True)
 class _Start:
-    product_no: str
+    """What T1 needs for a head of either run type; the factor set comes in here, the loader
+    gets it as a parameter (P09a review rule 5)."""
+
+    run_type: str
+    product_id: uuid.UUID | None
     factor_set_version_id: uuid.UUID
     settings: Settings
     predecessor_id: uuid.UUID | None
 
 
-def _pre_check(product_id: uuid.UUID) -> _Start:
-    """06 6.5: setup complete and an active factor set, else 409 without a run head."""
+def _pre_check(run_type: str, product_id: uuid.UUID | None) -> _Start:
+    """06 6.5: setup complete and an active factor set, else 409 without a run head. The
+    predecessor is the last completed run of the same type and product (06 6.5 POST)."""
     factor_set = active_version_id()
     if not setup_complete() or factor_set is None:
         raise Conflict("E_SETUP_INCOMPLETE")
-    number = product_no(product_id)
-    if number is None:
-        raise NotFound()
     config = current_config()
     settings = Settings(
         default_country="DE" if config is None else config.default_country,
         hotspot_n=5 if config is None else config.hotspot_n,
         top_supplier_n=20 if config is None else config.top_supplier_n,
     )
-    predecessor = (
+    return _Start(
+        run_type, product_id, factor_set, settings, latest_completed(run_type, product_id)
+    )
+
+
+def latest_completed(run_type: str, product_id: uuid.UUID | None = None) -> uuid.UUID | None:
+    """The last completed run of a type and a product (no product: the Scope 3 run), the
+    predecessor of a new run (06 6.5 POST) and the run P10 reads for the dashboard and the
+    report export. Inside acting_as."""
+    return (
         Run.objects.filter(
-            product_id=product_id,
+            Q(product_id=product_id) if product_id else Q(product_id__isnull=True),
+            run_type=run_type,
             pk__in=RunEvent.objects.filter(kind="completed").values("run_id"),
         )
         .order_by("-created_at", "-id")
         .values_list("pk", flat=True)
         .first()
     )
-    return _Start(number, factor_set, settings, predecessor)
 
 
-def _head(
-    actor: Actor, kind: str, product_id: uuid.UUID, start: _Start, batch_id: uuid.UUID | None
-) -> Run:
+def _reference_year() -> int:
+    """B of 05 2.13 from the clock in Europe/Berlin: the year before today."""
+    return timezone.localdate().year - 1
+
+
+def _head(actor: Actor, start: _Start, batch_id: uuid.UUID | None) -> Run:
     return Run(
-        run_type=kind,
+        run_type=start.run_type,
         batch_id=batch_id,
-        product_id=product_id,
-        run_year=timezone.localdate().year - 1,
+        product_id=start.product_id,
+        run_year=_reference_year(),
         factor_set_version_id=start.factor_set_version_id,
         hotspot_n=start.settings.hotspot_n,
         top_supplier_n=start.settings.top_supplier_n,
@@ -147,7 +194,7 @@ def _audit(actor: Actor, run: Run, status: str, code: str | None) -> None:
         new={
             "run_id": str(run.pk),
             "run_type": run.run_type,
-            "product_id": str(run.product_id),
+            "product_id": None if run.product_id is None else str(run.product_id),
             "run_year": run.run_year,
             "factor_set_version_id": str(run.factor_set_version_id),
             "status": status,
@@ -158,7 +205,9 @@ def _audit(actor: Actor, run: Run, status: str, code: str | None) -> None:
 
 def _t1(actor: Actor, head: Run) -> dt.datetime | None:
     """Try-lock first, up to three retries after 200 ms; then the head, whose cutoff the
-    database stamps (co2p_20) and T1 reads back, and `started`. None if the lock stays taken."""
+    database stamps (co2p_20) and T1 reads back, and `started`. None if the lock stays taken.
+    B of the head is read after the lock, a few milliseconds before the stamp the loader derives
+    its B from, so that head and loader name the same year (P09b review K86-06)."""
     with acting_as(actor):
         for attempt in range(TRY_LOCK_RETRIES + 1):
             if try_lock_calc_run():
@@ -166,6 +215,7 @@ def _t1(actor: Actor, head: Run) -> dt.datetime | None:
             if attempt == TRY_LOCK_RETRIES:
                 return None
             time.sleep(TRY_LOCK_PAUSE_S)
+        head.run_year = _reference_year()
         head.save(force_insert=True)
         RunEvent.objects.create(run=head, kind="started")
         return Run.objects.values_list("cutoff", flat=True).get(pk=head.pk)
@@ -254,18 +304,39 @@ def _t2(
         _audit(actor, run, "completed", None)
 
 
+def _t2_scope3(actor: Actor, run: Run, loaded: LoadedScope3, result: CalcScope3) -> None:
+    """Run copy, Scope 3 result, ranking, one position per part of P_B, hotspots, `completed`
+    and run.completed in one transaction (05 12.1 Nr. 3 to 5)."""
+    with acting_as(actor):
+        RunSnapshot.objects.create(
+            run=run,
+            content=dump(loaded.inputs),
+            config=dump(loaded.params),
+            dataset_version_ids=list(loaded.dataset_version_ids),
+            site_year_version_ids=list(loaded.site_year_version_ids),
+        )
+        Scope3Result.objects.create(run=run, **scope3_values(result))
+        SupplierRank.objects.bulk_create(
+            SupplierRank(run=run, **values) for values in rank_values(result)
+        )
+        parts = {part.part_id: part for part in loaded.inputs.master.parts}
+        rows = [(position, purchase) for purchase, position in result.rows]
+        store_positions(run, rows, parts, loaded.params.cutoff)
+        store_hotspots(run, scope3_hotspots(result, parts), SCOPE3_DIMENSIONS)
+        RunEvent.objects.create(run=run, kind="completed")
+        _audit(actor, run, "completed", None)
+
+
 def budget(seconds: int, clock: Callable[[], float]) -> Callable[[], bool]:
     """06 6.3: True once `seconds` have passed since the call (time_budget_s of the head)."""
     started = clock()
     return lambda: clock() - started > seconds
 
 
-def _open_run(
-    actor: Actor, kind: str, product_id: uuid.UUID, start: _Start, batch_id: uuid.UUID | None
-) -> tuple[Run, dt.datetime]:
+def _open_run(actor: Actor, start: _Start, batch_id: uuid.UUID | None) -> tuple[Run, dt.datetime]:
     """T1 with the head of a run of this kind and its cutoff; if the lock stays taken, the head
     is stored as `aborted(CALC_RUNNING)` (own transaction, 04 4.5) and RunNotStarted raised."""
-    head = _head(actor, kind, product_id, start, batch_id)
+    head = _head(actor, start, batch_id)
     cutoff = _t1(actor, head)
     if cutoff is None:
         with acting_as(actor):
@@ -285,15 +356,16 @@ def start_run(
         raise TransactionManagementError("start_run opens its own transactions (06 6.5)")
     authorize(actor, START_ROW)
     with acting_as(actor):
-        start = _pre_check(product_id)
-    head, cutoff = _open_run(actor, "product", product_id, start, batch_id)
+        start = _pre_check("product", product_id)
+        number = product_no(product_id)
+    if number is None:
+        raise NotFound()
+    head, cutoff = _open_run(actor, start, batch_id)
     exceeded = budget(head.time_budget_s, monotonic)
     with acting_as(actor):
-        loaded = load_product_input(
-            start.product_no, cutoff, start.factor_set_version_id, start.settings
-        )
+        loaded = load_product_input(number, cutoff, start.factor_set_version_id, start.settings)
     if loaded is None:
-        _t3(actor, head, Code.RUN_INVALID_INPUT.value, detail=f"product {start.product_no}")
+        _t3(actor, head, Code.RUN_INVALID_INPUT.value, detail=f"product {number}")
         return head.pk
     result = calculate_product(loaded.inputs, loaded.params, budget_exceeded=exceeded)
     if isinstance(result, RunFailure):
@@ -303,19 +375,45 @@ def start_run(
     return head.pk
 
 
-def replay(actor: Actor, run_id: uuid.UUID) -> CalcResult | RunFailure:
+def start_scope3_run(actor: Actor) -> uuid.UUID:
+    """RZ-86 "für Scope 3 starten" (03 I.2): category 1 over the purchases of B (05 9) with the
+    pre-check, T1 to T3 and the run copy of a product run; returns the run id. Another run or an
+    open writer of calc inputs: stored as failed and RunNotStarted ("CALC_RUNNING")."""
+    if in_transaction():
+        raise TransactionManagementError("start_scope3_run opens its own transactions (06 6.5)")
+    authorize(actor, SCOPE3_ROW)
+    with acting_as(actor):
+        start = _pre_check("scope3", None)
+    head, cutoff = _open_run(actor, start, None)
+    exceeded = budget(head.time_budget_s, monotonic)
+    with acting_as(actor):
+        loaded = load_scope3_input(cutoff, start.factor_set_version_id, start.settings)
+    result = calculate_scope3(loaded.inputs, loaded.params, budget_exceeded=exceeded)
+    if isinstance(result, RunFailure):
+        _t3(actor, head, result.code.value, result.checkpoint)
+    else:
+        _t2_scope3(actor, head, loaded, result)
+    return head.pk
+
+
+def replay(actor: Actor, run_id: uuid.UUID) -> CalcResult | CalcScope3 | RunFailure:
     """I-18: the stored run copy calculated again, without any other table; a run of another
-    version of the calculation core is refused (RUN_ENGINE_CHANGED), not calculated anew."""
+    version of the calculation core is refused (RUN_ENGINE_CHANGED), not calculated anew. The
+    run type of the head says which core function reads the copy (P09a review rule 5)."""
     authorize(actor, VIEW_ROW)
     with acting_as(actor):
-        engine = Run.objects.filter(pk=run_id).values_list("engine_spec_version", flat=True).first()
+        head = Run.objects.filter(pk=run_id).values_list("engine_spec_version", "run_type").first()
         snapshot = RunSnapshot.objects.filter(run_id=run_id).first()
-    if engine is None or snapshot is None:
+    if head is None or snapshot is None:
         raise NotFound()
+    engine, run_type = head
     if engine != ENGINE_SPEC_VERSION:
         raise Conflict("RUN_ENGINE_CHANGED")
-    inputs = load(ProductRunInput, snapshot.content)
     params = load(RunParameters, snapshot.config)
+    if run_type == "scope3":
+        scope3 = load(Scope3RunInput, snapshot.content)
+        return calculate_scope3(scope3, params, budget_exceeded=lambda: False)
+    inputs = load(ProductRunInput, snapshot.content)
     return calculate_product(inputs, params, budget_exceeded=lambda: False)
 
 

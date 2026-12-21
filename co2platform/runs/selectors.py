@@ -16,7 +16,7 @@ from django.utils import timezone
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import list_organizations
 from co2platform.calc.indicators import shown_hotspots
-from co2platform.calc.numbers import CALC_CONTEXT, quantize
+from co2platform.calc.numbers import CALC_CONTEXT, HUNDRED, PERCENT_SCALE, div, quantize
 from co2platform.calc.types import HotspotGroup
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import TEXTS, NotFound
@@ -36,13 +36,11 @@ FAILURE_TEXTS: Final = {
         "Berechnung abgebrochen: ungültige Eingabe{detail}. Korrigieren Sie die genannte Angabe."
     ),
     "RUN_FACTOR_SET_MISSING": "Der gewählte Faktorsatz existiert nicht.",
-    "RUN_TIMEOUT": (
-        "Berechnung abgebrochen: Die Rechenzeit von {budget} s wurde überschritten. Berechnen Sie"
-        " die Produkte einzeln."
-    ),
+    "RUN_TIMEOUT": "Berechnung abgebrochen: Die Rechenzeit von {budget} s wurde überschritten.",
     "CALC_RUNNING": TEXTS["CALC_RUNNING"],
     "RUN_INTERRUPTED": "Berechnung unterbrochen; es liegt kein Ergebnis vor. Berechnen Sie neu.",
 }
+PRODUCT_TIMEOUT_HINT: Final = " Berechnen Sie die Produkte einzeln."
 PLACEHOLDER: Final = "–"  # noqa: RUF001 (en dash for a value that does not exist, never None)
 # 03 I.5 head.
 PRODUCT_TEXTS: Final = {
@@ -167,10 +165,15 @@ def _kg(value: Decimal | None) -> str:
     return PLACEHOLDER if value is None else str(_number(value, 2))
 
 
-def _failure(code: str | None, detail: str | None, budget: int) -> str | None:
+def _failure(
+    code: str | None, detail: str | None, budget: int, *, product: bool = True
+) -> str | None:
+    """The text of an abort; the advice to calculate the products one by one fits a product run
+    only (a Scope 3 run has no single product to split)."""
     if code is None:
         return None
-    return FAILURE_TEXTS[code].format(detail=f" ({detail})" if detail else "", budget=budget)
+    text = FAILURE_TEXTS[code].format(detail=f" ({detail})" if detail else "", budget=budget)
+    return text + PRODUCT_TIMEOUT_HINT if code == "RUN_TIMEOUT" and product else text
 
 
 def _row_reasons(positions: Sequence[PositionResult]) -> list[str]:
@@ -214,6 +217,51 @@ def comparison_rows(values: Comparison) -> tuple[tuple[str, str], ...]:
     rows = [(label, _kg(getattr(values, name))) for name, label in COMPARISON_LABELS]
     rows.insert(4, ("Differenz zum Durchschnittswert in %", _percent(values.delta_rel)))
     return tuple(rows)
+
+
+def run_comparison(run_id: uuid.UUID) -> Comparison | None:
+    """05 6.5 per run from the stored positions (Plan P09b D8): V = sum V_k, F = sum F_k,
+    P = sum E_k over the calculable positions, delta = P - F - V, split by data origin;
+    delta_rel = DIV_4(100 x delta, V). None without a calculable position. Inside acting_as."""
+    rows = list(
+        PositionResult.objects.filter(run_id=run_id)
+        .exclude(data_origin="not_calculable")
+        .values_list("data_origin", "e_k", "f_k", "v_k")
+    )
+    return comparison_of(rows)
+
+
+def comparison_of(
+    rows: Sequence[tuple[str, Decimal, Decimal | None, Decimal | None]],
+) -> Comparison | None:
+    """05 6.5 over (data_origin, E_k, F_k, V_k) of the calculable positions."""
+    if not rows:
+        return None
+    with localcontext(CALC_CONTEXT):
+        v = sum((row[3] or Decimal(0) for row in rows), Decimal(0))
+        f = sum((row[2] or Decimal(0) for row in rows), Decimal(0))
+        p = sum((row[1] for row in rows), Decimal(0))
+
+        def delta_of(origin: str) -> Decimal:
+            return sum(
+                (
+                    e - (fk or Decimal(0)) - (vk or Decimal(0))
+                    for o, e, fk, vk in rows
+                    if o == origin
+                ),
+                Decimal(0),
+            )
+
+        delta = p - f - v
+        return Comparison(
+            v=v,
+            f=f,
+            p=p,
+            delta=delta,
+            delta_pcf=delta_of("supplier_pcf"),
+            delta_hybrid=delta_of("supplier_hybrid"),
+            delta_rel=None if v == 0 else div(HUNDRED * delta, v, PERCENT_SCALE),
+        )
 
 
 def _metric(metrics: Mapping[str, Any], name: str) -> Decimal:
@@ -405,7 +453,9 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
         cutoff=run.cutoff,
         run_year=run.run_year,
         status=status,
-        failure=_failure(state.code, state.detail, run.time_budget_s),
+        failure=_failure(
+            state.code, state.detail, run.time_budget_s, product=run.run_type == "product"
+        ),
         label=None,
         pcf=None,
         product_status=None,

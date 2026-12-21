@@ -9,9 +9,13 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from decimal import Decimal, localcontext
 from typing import Any, Final
 
+from co2platform.calc.indicators import hotspots
+from co2platform.calc.numbers import CALC_CONTEXT, quantize
 from co2platform.calc.types import Hotspots, Origin, Part, Position, Purchase
+from co2platform.calc.types import Scope3Result as CalcScope3
 from co2platform.erp.calc_inputs import part_refs
 from co2platform.runs.models import Hotspot, PositionResult, Run
 from co2platform.runs.snapshot import dump
@@ -21,6 +25,25 @@ from co2platform.suppliers.calc_inputs import version_refs
 # (Plan P09b D5).
 PRODUCT_DIMENSIONS: Final = ("position", "part", "supplier", "material")
 SCOPE3_DIMENSIONS: Final = ("part", "supplier", "material")
+# Figures of 05 9 without a column of their own (04 runs_scope3_result `report`, `internal`).
+SCOPE3_REPORT: Final = (
+    "share_pcf",
+    "share_site",
+    "share_inputs",
+    "secondary_sources",
+    "data_years_unknown",
+    "ipcc_bases",
+    "gwp_unknown_share",
+    "warning_counts",
+    "input_lines_total",
+    "input_lines_prefill_unchanged",
+    "customer_supplied_double_kg",
+    "undefined",
+    "uncaptured_by_code",
+)
+SCOPE3_INTERNAL: Final = ("uncaptured_parts", "unranked")
+THOUSAND: Final = Decimal(1000)
+T_SCALE: Final = 9
 
 
 def position_values(
@@ -113,3 +136,68 @@ def store_hotspots(run: Run, hotspots: Hotspots, dimensions: Sequence[str]) -> N
     Hotspot.objects.bulk_create(
         Hotspot(run=run, **values) for values in hotspot_values(hotspots, dimensions)
     )
+
+
+def scope3_values(result: CalcScope3) -> dict[str, Any]:
+    """The row of runs_scope3_result (05 12.1 Nr. 5); `report` carries scope3_cat1_t as `t`
+    (kg / 1000 exact, 9 places, 05 9.1) and the uncaptured values by code (05 9.3)."""
+    dqr = result.dqr or (None, None, None)
+    years = result.data_years or (None, None)
+    cents = Decimal("0.00")  # the sums of value_eur keep the two places of the column when empty
+    with localcontext(CALC_CONTEXT):
+        tonnes = quantize(result.emissions_kg / THOUSAND, T_SCALE)
+    return {
+        "scope3_cat1_kg": result.emissions_kg,
+        "subset_coverage_parts": result.subset_coverage_parts,
+        "subset_coverage_value": result.subset_coverage_value,
+        "procurement_coverage": result.procurement_coverage,
+        "subset_complete": result.subset_complete,
+        "v_total_eur": result.value_total + cents,
+        "sd_share": result.sd_share,
+        "est_share": result.est_share,
+        "pds_percent": result.pds,
+        "pds_sites_percent": result.pds_sites,
+        "dqr_technological": dqr[0],
+        "dqr_geographical": dqr[1],
+        "dqr_temporal": dqr[2],
+        "older_data_share": result.older_data_share,
+        "data_year_min": years[0],
+        "data_year_max": years[1],
+        "uncaptured_value_eur": result.uncaptured_eur + cents,
+        "top_n_value_share": result.top_n_value_share,
+        "top_n_value_share_total": result.top_n_value_share_total,
+        "top_n_complete": result.top_n_complete,
+        "value_share_supplier_data": result.value_share_supplier_data,
+        "value_share_supplier_data_total": result.value_share_supplier_data_total,
+        "report": {
+            "t": dump(tonnes),
+            **{name: dump(getattr(result, name)) for name in SCOPE3_REPORT},
+        },
+        "internal": {name: dump(getattr(result, name)) for name in SCOPE3_INTERNAL},
+    }
+
+
+def rank_values(result: CalcScope3) -> list[dict[str, Any]]:
+    """runs_supplier_rank: the ranking of 05 9.2 from rank 1 (REQ-046)."""
+    return [
+        {
+            "rank": rank,
+            "supplier_org_id": uuid.UUID(supplier.supplier_id),
+            "value_eur": supplier.value_eur,
+            "share_value": supplier.share,
+            "value_covered": supplier.value_covered,
+            "cum_share_value": supplier.cum,
+            "supplier_data_status": supplier.data_status,
+            "parts_supplier_data": supplier.parts_supplier_data,
+            "parts_total": supplier.parts_total,
+        }
+        for rank, supplier in enumerate(result.suppliers, start=1)
+    ]
+
+
+def scope3_hotspots(result: CalcScope3, parts: Mapping[str, Part]) -> Hotspots:
+    """05 8.7 applied to P_B (Plan P09b D5): the calculable parts of the run as positions,
+    shares of the Scope 3 sum; calc.indicators.hotspots needs its decimal context."""
+    calc = [position for _, position in result.rows if position.origin is not Origin.NOT_CALCULABLE]
+    with localcontext(CALC_CONTEXT):
+        return hotspots(calc, (), dict(parts), result.emissions_kg)

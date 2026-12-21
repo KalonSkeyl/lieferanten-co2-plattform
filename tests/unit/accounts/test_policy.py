@@ -81,6 +81,7 @@ EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-61": {Role.OPERATOR_ADMIN: ("INREV",), Role.OPERATOR_MEMBER: ("INREV",)},
     "RZ-56": {Role.OPERATOR_ADMIN: ("SUB",), Role.OPERATOR_MEMBER: ("SUB",)},
     "RZ-85": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
+    "RZ-86": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
     "RZ-87": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
 }
 
