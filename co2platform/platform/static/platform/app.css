@@ -13,3 +13,4 @@ input, select { font: inherit; padding: 0.4rem; max-width: 100%; }
 button { font: inherit; margin-top: 1rem; padding: 0.4rem 1rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #ddd; }
+.setup-banner { border-left: 4px solid #8a5a00; padding-left: 0.75rem; }

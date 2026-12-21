@@ -1,6 +1,6 @@
 # Rights matrix of 02 7 (06 7.2 Nr. 5) with only the cells the built code reads (Plan P03 D4).
 # A missing cell is a refusal. Conditions are the codes of 02 6.2; the service checks them.
-# SETUP in RZ-16 and the supplier_admin cell of RZ-16 come later (Q-58 (a), (b); Q-60).
+# The supplier_admin cell of RZ-16 comes later (Q-58 (b)); SETUP since Plan P06a (Q-60 (a)).
 
 [rows.RZ-02]
 title = "Lieferanten-Organisationen auflisten"
@@ -40,8 +40,8 @@ supplier_member = ["ORG", "FLD"]
 
 [rows.RZ-16]
 title = "Lieferanten-Nutzer einladen"
-operator_admin = ["SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
-operator_member = ["SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
+operator_admin = ["SETUP", "SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
+operator_member = ["SETUP", "SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF"]
 
 [rows.RZ-19]
 title = "Lieferanten-Nutzer sperren"
@@ -76,3 +76,16 @@ operator_admin = []
 [rows.RZ-104]
 title = "Faktor-Import übernehmen oder verwerfen"
 operator_admin = ["OWNSTG", "FROM", "NEXP"]
+
+[rows.RZ-92]
+title = "Konfiguration ansehen"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-93]
+title = "Konfiguration und Betreiberangaben ändern"
+operator_admin = []
+
+[rows.RZ-112]
+title = "Einrichtung: Checkliste ansehen"
+operator_admin = []

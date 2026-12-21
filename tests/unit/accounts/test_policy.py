@@ -12,7 +12,7 @@ from co2platform.platform.access import Actor, OrgKind, Role
 from co2platform.platform.errors import Forbidden
 from co2platform.platform.logging import FIELDS_ATTRIBUTE
 
-INVITE = ("SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF")
+INVITE = ("SETUP", "SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF")
 EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-02": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
     "RZ-03": {Role.OPERATOR_ADMIN: ()},
@@ -21,6 +21,9 @@ EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-79": {Role.OPERATOR_ADMIN: ()},
     "RZ-81": {Role.OPERATOR_ADMIN: ()},
     "RZ-104": {Role.OPERATOR_ADMIN: ("OWNSTG", "FROM", "NEXP")},
+    "RZ-92": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
+    "RZ-93": {Role.OPERATOR_ADMIN: ()},
+    "RZ-112": {Role.OPERATOR_ADMIN: ()},
     "RZ-06": {Role.OPERATOR_ADMIN: ("FROM",)},
     "RZ-09": {Role.OPERATOR_ADMIN: ("FLD",)},
     "RZ-12": {Role.OPERATOR_ADMIN: ("FROM", "NSELF", "LAST")},

@@ -66,8 +66,12 @@ def invitation_token(mail: EmailMessage) -> str:
     return found.group(1)
 
 
-def operator_org() -> Organization:
-    return Organization.objects.create(kind="operator", name="Betreiber Test")
+def operator_org(*, set_up: bool = True) -> Organization:
+    """The operator organization; set_up=False leaves the setup time of 03 PR-A.7 open."""
+    org = Organization.objects.create(kind="operator", name="Betreiber Test")
+    if set_up:  # the stamp trigger sets the time on update only
+        Organization.objects.filter(pk=org.pk).update(setup_completed_at=Now())
+    return org
 
 
 def supplier_org(name: str = "Lieferant Test") -> Organization:

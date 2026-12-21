@@ -24,7 +24,7 @@ from co2platform.accounts.labels import (
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import (
-    operator_company_name,
+    operator_data,
     revocable_invitations,
     visible_user,
 )
@@ -112,7 +112,7 @@ def _check_conditions(
             code = "E_LAST_OPERATOR_ADMIN" if kind is OrgKind.OPERATOR else "E_LAST_ADMIN"
             raise Conflict(code, text=TEXTS[code])
     if "OWNLOCK" in conditions and operator_lock_binds(actor, target.status, target.locked_by_kind):
-        text = TEXTS["E_LOCK_ORIGIN"].format(company=operator_company_name())
+        text = TEXTS["E_LOCK_ORIGIN"].format(company=operator_data().company_name)
         raise Conflict("E_LOCK_ORIGIN", text=text)
 
 

@@ -182,3 +182,103 @@ class StatusChangeForm(forms.Form):
             self.fields["reason"] = forms.CharField(
                 label="Grund", required=False, widget=forms.Select(choices=choices)
             )
+
+
+class SettingsForm(forms.Form):
+    """Company data of 03 PR-A (E1); help texts verbatim from the form table."""
+
+    use_required_attribute = False
+    version = forms.CharField(required=False, widget=forms.HiddenInput)
+    company_name = forms.CharField(
+        label="Firmenname",
+        required=False,
+        help_text=(
+            "Name Ihres Unternehmens, wie er im PACT-Export und in E-Mails an Lieferanten"
+            " erscheint."
+        ),
+        widget=forms.TextInput(attrs={"autofocus": True, "autocomplete": "organization"}),
+    )
+    company_ids = forms.CharField(
+        label="Unternehmenskennungen",
+        required=False,
+        help_text=(
+            "Kennungen Ihres Unternehmens als URN, eine je Zeile. Fragen Sie Ihren Kunden,"
+            " welche Form er erwartet."
+        ),
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    company_domain = forms.CharField(
+        label="Internetdomäne",
+        required=False,
+        help_text=(
+            "Ihre Domäne; sie bildet die Produktkennung im Export:"
+            " urn:pact:{Domäne}:supplier-id:{Produktnummer}."
+        ),
+    )
+    default_country = forms.CharField(
+        label="Land der eigenen Fertigung",
+        required=False,
+        help_text="Gilt für Produkte ohne eigenes Land und für Teile ohne Lieferanten.",
+    )
+    contact_email = forms.CharField(
+        label="Kontaktadresse für Lieferanten",
+        required=False,
+        help_text=(
+            "Erscheint in Einladungen und Hinweisseiten. Verwenden Sie ein Funktionspostfach,"
+            " keine persönliche Adresse."
+        ),
+        widget=forms.EmailInput(attrs={"autocomplete": "off"}),
+    )
+    privacy_url = forms.CharField(
+        label="Link zu den Datenschutzhinweisen",
+        required=False,
+        help_text=(
+            "Seite mit Ihren Datenschutzhinweisen für Lieferanten; der Link steht in jeder"
+            " E-Mail und vor jeder ersten Eingabe."
+        ),
+    )
+    commitments = forms.CharField(
+        label="Pflichttext der Zusagen",
+        required=False,
+        help_text=(
+            "Lieferanten sehen diesen Text vor ihrer ersten Eingabe. Er nennt Zweck, Weitergabe,"
+            " wer die Rohdaten sieht, Aufbewahrung und die Nutzungsbedingungen."
+        ),
+        widget=forms.Textarea(attrs={"rows": 12}),
+    )
+    confirm_commitments = forms.BooleanField(
+        label="Ich bestätige den Pflichttext der Zusagen.", required=False
+    )
+    contact_label = forms.CharField(
+        label="Bezeichnung der Kontaktstelle",
+        required=False,
+        help_text="Wird Lieferanten als Absender und Ansprechstelle gezeigt.",
+    )
+    top_supplier_n = forms.CharField(
+        label="Anzahl Top-Lieferanten",
+        required=False,
+        help_text=(
+            "Wie viele Lieferanten die Zielverfolgung als wichtigste ausweist (Exposé: 20)."
+        ),
+    )
+    deviation_threshold_percent = forms.CharField(
+        label="Abweichungsschwelle Prüfung",
+        required=False,
+        help_text=(
+            "Ab dieser Abweichung zum Vorjahr oder zum Durchschnittswert wird eine Einreichung"
+            " in der Prüfliste markiert."
+        ),
+    )
+    request_due_days_default = forms.CharField(
+        label="Standardfrist Datenanfrage",
+        required=False,
+        help_text="Vorschlag für die Frist neuer Datenanfragen in Tagen.",
+    )
+    hotspot_n = forms.CharField(
+        label="Anzahl Hotspots",
+        required=False,
+        help_text=(
+            "Wie viele größte Beiträge die Hotspot-Ansicht einzeln zeigt; der Rest erscheint"
+            " als eine Zeile \u201aÜbrige'."
+        ),
+    )

@@ -13,6 +13,7 @@ from django.http import HttpRequest, HttpResponse
 from co2platform.accounts.models import User
 from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, bind_request_actor
+from co2platform.platform.context import bind_setup_banner
 from co2platform.platform.errors import NotFound
 from co2platform.platform.rendering import redirect_to_login, render_error
 
@@ -49,17 +50,19 @@ class ActorMiddleware:
         if request.path.startswith(UNCHECKED_PREFIXES):
             return self.get_response(request)
         actor: Actor | None = None
+        setup_open = False
         user = request.user
         if user.is_authenticated:
             if not isinstance(user, User) or not _may_stay(request, user):
                 logout(request)
                 return redirect_to_login(request)
             actor = actor_for_user(user)
+            setup_open = actor.org_kind is OrgKind.OPERATOR and user.org.setup_completed_at is None
         for prefix, kind in AREAS:
             if request.path.startswith(prefix):
                 if actor is None:
                     return redirect_to_login(request)
                 if actor.org_kind is not kind:
                     return render_error(request, NotFound())
-        with bind_request_actor(actor):
+        with bind_request_actor(actor), bind_setup_banner(setup_open):
             return self.get_response(request)

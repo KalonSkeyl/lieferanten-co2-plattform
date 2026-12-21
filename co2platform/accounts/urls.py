@@ -43,6 +43,8 @@ urlpatterns: list[URLPattern] = [
         name="operator-user-status",
     ),
     path("supplier/users/", views.supplier_users, name="supplier-users"),
+    path("operator/settings/", views.operator_settings, name="settings"),
+    path("operator/setup/", views.setup_checklist, name="setup"),
     path(
         "supplier/users/<uuid:user_id>/<str:action>/",
         views.user_status_change,

@@ -19,7 +19,7 @@ from co2platform.accounts.labels import (
     ROLE_LABELS,
     USER_STATUS_LABELS,
 )
-from co2platform.accounts.models import Invitation, Organization, User
+from co2platform.accounts.models import Invitation, OperatorPublic, Organization, User
 from co2platform.accounts.policy import authorize, can, decide
 from co2platform.accounts.user_actions import (
     ACTION_LABELS,
@@ -155,19 +155,42 @@ def invitation_for_setup(raw_id: object) -> SetupInfo | None:
         email=invitation.user.email,
         org_name=invitation.org.name,
         org_kind=OrgKind(invitation.org.kind),
-        company_name=operator_company_name(),
+        company_name=operator_data().company_name,
     )
 
 
-def operator_company_name() -> str:
-    """{company_name} of 03 6.0: the name of the operator organization until the configuration
-    of PR-A exists (P06, Plan P05 D2); reads only the account table."""
+@dataclass(frozen=True, slots=True)
+class OperatorData:
+    """{company_name}, contact and privacy link of 03 6.0; before E1 only the org name."""
+
+    company_name: str
+    contact_label: str = ""
+    contact_email: str = ""
+    privacy_url: str = ""
+
+
+def operator_data() -> OperatorData:
+    """Public operator data (02 FL-15; K1, readable without context; Plan P05 D2 placeholder
+    replaced in P06a); the name of the operator organization until the first configuration."""
+    public = OperatorPublic.objects.values_list(
+        "company_name", "contact_label", "contact_email", "privacy_url"
+    ).first()
+    if public is not None:
+        return OperatorData(public[0], public[1], public[2], public[3] or "")
     name = (
         Organization.objects.filter(kind=OrgKind.OPERATOR.value)
         .values_list("name", flat=True)
         .first()
     )
-    return str(name or "")
+    return OperatorData(str(name or ""))
+
+
+def setup_complete() -> bool:
+    """SETUP (02): the setup time of the operator organization is set; shared by the invite
+    service and the pages."""
+    return Organization.objects.filter(
+        kind=OrgKind.OPERATOR.value, setup_completed_at__isnull=False
+    ).exists()
 
 
 def system_operator_actor() -> Actor | None:
@@ -394,7 +417,7 @@ def _lock_text(user: User, shown: str) -> str:
     if shown == "none" or user.status != "locked" or user.locked_by_kind is None:
         return ""
     if shown == "origin" and user.locked_by_kind == OrgKind.OPERATOR.value:
-        company = operator_company_name()
+        company = operator_data().company_name
         return f"Gesperrt durch {company}. Wenden Sie sich an {company}."
     if user.lock_reason is None:
         return ""

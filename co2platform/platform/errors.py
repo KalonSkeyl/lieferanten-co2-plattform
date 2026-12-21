@@ -16,6 +16,10 @@ TEXTS: Final[Mapping[str, str]] = {
     "E_TIMEOUT": "Die Anfrage hat zu lange gedauert. Versuchen Sie es in einer Minute erneut.",
     "E_UNAVAILABLE": "Die Plattform ist gerade nicht erreichbar. Versuchen Sie es später erneut.",
     "E_SERVER": "Ein Fehler ist aufgetreten. Versuchen Sie es später erneut.",
+    "E_SETUP_INCOMPLETE": (
+        "Einrichtung unvollständig: Einladungen an Lieferanten, Rechenhilfe und Berechnungen"
+        " sind gesperrt, bis Unternehmensdaten und ein aktiver Faktorsatz vorliegen."
+    ),
     "E_IMPORT_RUNNING": (
         "Gerade wird eine andere Datei dieser Art geprüft oder übernommen. Versuchen Sie es in"
         " einer Minute erneut."

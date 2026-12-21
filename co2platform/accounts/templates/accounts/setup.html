@@ -1,0 +1,13 @@
+{% extends "platform/base.html" %}
+{% block title %}Einrichtung{% endblock %}
+{% block content %}
+<h1>Einrichtung</h1>
+<table>
+<thead><tr><th scope="col">Aufgabe</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td><a href="{% url 'accounts:settings' %}">E1 Unternehmensdaten (Pflicht)</a></td><td id="setup-e1">{% if checklist.company_data %}erledigt{% else %}offen{% endif %}</td></tr>
+<tr><td><a href="{% url 'factors:import-upload' %}">E2 Faktorsatz geladen und aktiv (Pflicht)</a></td><td id="setup-e2">{% if checklist.factor_set %}erledigt{% else %}offen{% endif %}</td></tr>
+</tbody>
+</table>
+{% if checklist.complete %}<p>Die Einrichtung ist abgeschlossen.</p>{% endif %}
+{% endblock %}

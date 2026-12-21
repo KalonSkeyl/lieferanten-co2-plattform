@@ -10,5 +10,8 @@ Halten Sie bereit: Energierechnungen eines Jahres (Strom, Erdgas, Heizöl, Diese
 Richten Sie Ihren Zugang über diesen Link ein: {{ link }}
 Der Link gilt {{ validity_days }} Tage bis {{ expires_at|date:"d.m.Y H:i" }} und nur einmal.
 
-Wenn Sie mit dieser Einladung nichts anfangen können, ignorieren Sie diese E-Mail.
-{% endautoescape %}
+{% if contact_email %}Fragen beantwortet {{ contact_label }}: {{ contact_email }}
+{% endif %}Wenn Sie mit dieser Einladung nichts anfangen können, ignorieren Sie diese E-Mail.
+{% if privacy_url %}
+Datenschutzhinweise: {{ privacy_url }}
+{% endif %}{% endautoescape %}

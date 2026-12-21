@@ -29,6 +29,7 @@ class OutgoingMail:
     to: str
     subject: str
     body: str
+    reply_to: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +62,10 @@ def deliver(batch: OutgoingBatch) -> None:
     try:
         for mail in batch.mails:
             try:
-                EmailMessage(subject=mail.subject, body=mail.body, to=[mail.to]).send()
+                reply_to = [mail.reply_to] if mail.reply_to else None
+                EmailMessage(
+                    subject=mail.subject, body=mail.body, to=[mail.to], reply_to=reply_to
+                ).send()
             except Exception as error:  # noqa: BLE001 - one bad mail must not end the worker (R3-04)
                 log_event(
                     logger, "mail_send_failed", level=logging.ERROR, error=type(error).__name__

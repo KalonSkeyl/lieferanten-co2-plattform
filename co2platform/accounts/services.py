@@ -33,11 +33,13 @@ from django.utils.http import base36_to_int, urlsafe_base64_decode, urlsafe_base
 from co2platform.accounts.models import Invitation, Organization, User
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import (
+    OperatorData,
     active_user,
     known_supplier_admins,
     open_invitations,
-    operator_company_name,
+    operator_data,
     password_fingerprint,
+    setup_complete,
 )
 from co2platform.audit import api as audit
 from co2platform.platform import limits
@@ -131,24 +133,27 @@ SUBJECTS: Final = {
 
 
 def _invitation_mail(
-    *, email: str, org: Organization, company_name: str, token: str, expires_at: datetime
+    *, email: str, org: Organization, operator: OperatorData, token: str, expires_at: datetime
 ) -> OutgoingMail:
-    """E-Mail 6.1 of 03 without what P03 does not have yet: deadline (no request), F02-22,
-    contact, privacy link and the self-service sentence (P05). The company name is the name of
-    the operator organization until operator_public exists (02 F02-32)."""
+    """E-Mail 6.1 of 03 without what P06a does not have yet: deadline (no request), F02-22 and
+    the self-service sentence. Contact and privacy line once operator_public exists (6.0)."""
     kind = OrgKind(org.kind)
     body = render_to_string(
         "accounts/mail/invitation.txt",
         {
             "org_kind": kind.value,
             "org_name": org.name,
-            "company_name": company_name,
+            "company_name": operator.company_name,
+            "contact_label": operator.contact_label,
+            "contact_email": operator.contact_email,
+            "privacy_url": operator.privacy_url,
             "link": invitation_link(token),
             "validity_days": limits.INVITATION_VALIDITY.days,
             "expires_at": expires_at,
         },
     )
-    return OutgoingMail(to=email, subject=SUBJECTS[kind].format(company=company_name), body=body)
+    subject = SUBJECTS[kind].format(company=operator.company_name)
+    return OutgoingMail(to=email, subject=subject, body=body, reply_to=operator.contact_email)
 
 
 def _holder_conflict(email: str, org: Organization) -> Conflict | None:
@@ -164,7 +169,12 @@ def _holder_conflict(email: str, org: Organization) -> Conflict | None:
 
 
 def _create_invitation(
-    *, org: Organization, email: str, role: Role, created_by: uuid.UUID | None, company_name: str
+    *,
+    org: Organization,
+    email: str,
+    role: Role,
+    created_by: uuid.UUID | None,
+    operator: OperatorData,
 ) -> tuple[User, Invitation, OutgoingMail]:
     """User, invitation row (hash only) and the mail; the token lives only in that mail body."""
     try:
@@ -189,7 +199,7 @@ def _create_invitation(
     mail = _invitation_mail(
         email=email,
         org=org,
-        company_name=company_name,
+        operator=operator,
         token=token,
         expires_at=invitation.expires_at,
     )
@@ -224,6 +234,8 @@ def invite_supplier_user(
         if not locked:
             raise NotFound()
         org = locked[0]
+        if "SETUP" in conditions and not setup_complete():
+            raise Conflict("E_SETUP_INCOMPLETE")
         if "SUPR" in conditions and role not in SUPPLIER_ROLES:
             raise conflict("E_ROLE_INVALID", org=org.name)
         if "ACT" in conditions and org.status != "active":
@@ -239,13 +251,12 @@ def invite_supplier_user(
             refusal = _holder_conflict(address, org)
             if refusal is not None:
                 raise refusal
-        company = Organization.objects.values_list("name", flat=True).get(pk=actor.org_id)
         user, invitation, mail = _create_invitation(
             org=org,
             email=address,
             role=Role(role),
             created_by=actor.user_id,
-            company_name=company,
+            operator=operator_data(),
         )
         audit.record(
             action="user.invited",
@@ -282,7 +293,7 @@ def bootstrap_operator(*, company_name: str, email: str, skip_existing: bool) ->
             email=address,
             role=Role.OPERATOR_ADMIN,
             created_by=None,
-            company_name=name,
+            operator=OperatorData(name),
         )
         target = Actor(
             user_id=user.pk, org_id=org.pk, org_kind=OrgKind.OPERATOR, role=Role.OPERATOR_ADMIN
@@ -433,7 +444,7 @@ def request_password_reset(email: str, *, send_mail: bool) -> None:
     the address counter allows it; the same lookup for every address, no answer differs."""
     address = email.strip().lower()
     with short_transaction():
-        company = operator_company_name()
+        operator = operator_data()
         user = (
             User.objects.select_related("org")
             .filter(email=address, status="active", org__status="active")
@@ -446,10 +457,14 @@ def request_password_reset(email: str, *, send_mail: bool) -> None:
             {
                 "link": reset_link(user),
                 "validity_minutes": int(limits.PASSWORD_RESET_TIMEOUT.total_seconds() // 60),
+                "privacy_url": operator.privacy_url,
             },
         )
-        subject = f"[{company}] Passwort zurücksetzen"
-        send_after_commit([OutgoingMail(to=user.email, subject=subject, body=body)])
+        subject = f"[{operator.company_name}] Passwort zurücksetzen"
+        mail = OutgoingMail(
+            to=user.email, subject=subject, body=body, reply_to=operator.contact_email
+        )
+        send_after_commit([mail])
 
 
 def open_reset_link(uidb64: str, token: str) -> ResetGrant | None:
@@ -521,10 +536,17 @@ def _password_changed(user: User, *, reason: str) -> None:
             supplier_org_id=supplier_org_id,
             new={"reason": reason},
         )
-    company = operator_company_name()
+    operator = operator_data()
     body = render_to_string(
         "accounts/mail/password_changed.txt",
-        {"changed_at": timezone.now(), "company_name": company},
+        {
+            "changed_at": timezone.now(),
+            "company_name": operator.company_name,
+            "contact_label": operator.contact_label,
+            "contact_email": operator.contact_email,
+            "privacy_url": operator.privacy_url,
+        },
     )
-    subject = f"[{company}] Ihr Passwort wurde geändert"
-    send_after_commit([OutgoingMail(to=user.email, subject=subject, body=body)])
+    subject = f"[{operator.company_name}] Ihr Passwort wurde geändert"
+    mail = OutgoingMail(to=user.email, subject=subject, body=body, reply_to=operator.contact_email)
+    send_after_commit([mail])

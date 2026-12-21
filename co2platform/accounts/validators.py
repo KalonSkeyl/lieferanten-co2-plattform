@@ -15,7 +15,7 @@ from typing import Final
 from django.core.exceptions import ValidationError
 
 from co2platform.accounts.models import User
-from co2platform.accounts.selectors import operator_company_name
+from co2platform.accounts.selectors import operator_data
 
 PRODUCT_WORDS: Final = ("Lieferanten-CO2-Plattform", "co2p")
 CONTEXT_WORD_MIN: Final = 4
@@ -31,7 +31,7 @@ def compact(value: str) -> str:
 
 
 def context_words(user: User | None) -> frozenset[str]:
-    names = [operator_company_name(), *PRODUCT_WORDS]
+    names = [operator_data().company_name, *PRODUCT_WORDS]
     if user is not None:
         names.append(user.email.rpartition("@")[2])
         if user.org_id is not None:

@@ -25,6 +25,7 @@ from co2platform.accounts.forms import (
     NewPasswordForm,
     OrganizationForm,
     PasswordResetRequestForm,
+    SettingsForm,
     SetupForm,
     StatusChangeForm,
     password_probe,
@@ -59,6 +60,7 @@ from co2platform.accounts.services import (
     request_password_reset,
     reset_password,
 )
+from co2platform.accounts.setup import checklist, save_operator_config, settings_page
 from co2platform.accounts.throttle import (
     client_source,
     forget_login,
@@ -576,3 +578,39 @@ def org_status_change(request: HttpRequest, org_id: uuid.UUID, action: str) -> H
         fragment="accounts/_org_status_fields.html",
         status=status,
     )
+
+
+SAVED: Final = "Die Unternehmensdaten sind gespeichert."
+
+
+@require_http_methods(["GET", "POST"])
+def operator_settings(request: HttpRequest) -> HttpResponse:
+    """RZ-92 and RZ-93 (06 5.3): company data E1; field errors 422, an outdated page 409."""
+    actor = require_actor()
+    page = settings_page(actor)
+    status = 200
+    if request.method == "POST":
+        form = SettingsForm(request.POST)
+        raw = request.POST.get("version", "")
+        try:
+            save_operator_config(
+                actor, request.POST, seen_version=int(raw) if raw.isdigit() else -1
+            )
+        except ValidationFailed as error:
+            add_violations(form, error)
+            status = error.status
+        except Conflict as error:
+            form.add_error(None, error.text)
+            status = error.status
+        else:
+            messages.success(request, SAVED)
+            return redirect_after_post(request, reverse("accounts:settings"))
+    else:
+        form = SettingsForm(initial={**page.values, "version": page.version})
+    context = {"form": form, "may_change": page.may_change}
+    return render_page(request, "accounts/settings.html", context, status=status)
+
+
+@require_GET
+def setup_checklist(request: HttpRequest) -> HttpResponse:
+    return render_page(request, "accounts/setup.html", {"checklist": checklist(require_actor())})
