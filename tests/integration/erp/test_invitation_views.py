@@ -66,6 +66,14 @@ def test_without_file_the_form_answers_422(client: Client, admin: User) -> None:
     assert "Wählen Sie eine CSV-Datei aus." in response.text
 
 
+def test_r6b_04_an_empty_file_makes_the_form_invalid_and_answers_422(
+    client: Client, admin: User
+) -> None:
+    empty = {"file": SimpleUploadedFile("einladungen.csv", b"")}
+    response = client.post("/operator/invitations/imports/", empty)
+    assert response.status_code == 422
+
+
 def test_discard_returns_to_the_upload(client: Client, admin: User) -> None:
     checked = client.post("/operator/invitations/imports/", upload("S-DREH;c@dreh.example"))
     response = client.post(f"{checked['Location']}discard/")

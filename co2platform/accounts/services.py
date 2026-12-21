@@ -13,7 +13,7 @@ import re
 import secrets
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
@@ -201,16 +201,34 @@ def _invitation_mail(
     return OutgoingMail(to=email, subject=subject, body=body, reply_to=operator.contact_email)
 
 
+def _orgs_with_active_admin(org_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    """NOADM (03 D.1 Nr. 4): the organizations among these that have an active administrator."""
+    return set(
+        User.objects.filter(
+            org_id__in=org_ids, role=Role.SUPPLIER_ADMIN.value, status="active"
+        ).values_list("org_id", flat=True)
+    )
+
+
+def _address_holders(emails: Collection[str]) -> dict[str, tuple[uuid.UUID, str]]:
+    """NDUP and NCONF (03 D.1 Nr. 6-8): address -> (organization id, name) of the live user
+    holding it."""
+    return {
+        email: (org_id, name)
+        for email, org_id, name in User.objects.filter(email__in=emails)
+        .exclude(status="removed")
+        .values_list("email", "org_id", "org__name")
+    }
+
+
 def _holder_conflict(email: str, org: Organization) -> Conflict | None:
     """NDUP and NCONF (03 D.1 Nr. 6-8): a live user with the address blocks it."""
-    holder = (
-        User.objects.select_related("org").filter(email=email).exclude(status="removed").first()
-    )
+    holder = _address_holders([email]).get(email)
     if holder is None:
         return None
-    if holder.org_id == org.pk:
+    if holder[0] == org.pk:
         return conflict("E_EMAIL_IN_ORG")
-    return conflict("E_EMAIL_TAKEN", org=holder.org.name)
+    return conflict("E_EMAIL_TAKEN", org=holder[1])
 
 
 def _create_invitation(
@@ -322,8 +340,7 @@ def invite_supplier_user(
             raise conflict("E_ROLE_INVALID", org=org.name)
         if "ACT" in conditions and org.status != "active":
             raise conflict("E_SUPPLIER_INACTIVE")
-        admins = User.objects.filter(org=org, role=Role.SUPPLIER_ADMIN.value)
-        if "NOADM" in conditions and admins.filter(status="active").exists():
+        if "NOADM" in conditions and org.pk in _orgs_with_active_admin([org.pk]):
             raise conflict("E_SUPPLIER_HAS_ADMIN")
         address = clean_email(email)
         first = not known_supplier_admins(org.pk).exists()
@@ -369,11 +386,7 @@ def check_bulk_invitations(
         pk__in={line.org_id for line in lines}, kind=OrgKind.SUPPLIER.value
     )
     orgs = {org.pk: org for org in (lock_rows(orgs_query, no_key=True) if lock else orgs_query)}
-    with_admin = set(
-        User.objects.filter(
-            org_id__in=orgs, role=Role.SUPPLIER_ADMIN.value, status="active"
-        ).values_list("org_id", flat=True)
-    )
+    with_admin = _orgs_with_active_admin(orgs.keys())
     known = orgs_with_known_admins(orgs.keys())
     addresses: dict[int, str] = {}
     refusals: list[BulkRefusal] = []
@@ -395,12 +408,7 @@ def check_bulk_invitations(
     for line in lines:
         if line.line in addresses:
             first_line.setdefault(addresses[line.line], line.line)
-    holders = {
-        email: (org_id, name)
-        for email, org_id, name in User.objects.filter(email__in=first_line)
-        .exclude(status="removed")
-        .values_list("email", "org_id", "org__name")
-    }
+    holders = _address_holders(first_line)
     rows: list[BulkRow] = []
     refused = {refusal.line for refusal in refusals}
     for line in lines:

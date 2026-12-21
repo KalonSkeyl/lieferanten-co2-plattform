@@ -133,7 +133,7 @@ def invitations_upload(request: HttpRequest) -> HttpResponse:
     invitation_upload_page(actor)
     posted = request.method == "POST"
     form = InvitationImportForm(request.POST, request.FILES) if posted else InvitationImportForm()
-    status = 200
+    status = 422 if posted and not form.is_valid() else 200
     if posted and form.is_valid():
         file = request.FILES.get("file")
         if file is None:

@@ -64,6 +64,14 @@ def test_without_files_the_form_answers_422(client: Client, member: User) -> Non
     assert "Wählen Sie den Teilestamm, die Stückliste oder beide." in response.text
 
 
+def test_r6b_04_an_empty_file_is_reported_as_empty(client: Client, member: User) -> None:
+    checked = client.post("/operator/erp/imports/", {"parts": SimpleUploadedFile("parts.csv", b"")})
+    assert checked.status_code == 303
+    page = client.get(checked["Location"])
+    assert "Die Datei ist leer." in page.text
+    assert 'id="import-apply"' not in page.text
+
+
 def test_report_of_an_invalid_file(client: Client, member: User) -> None:
     bad = SimpleUploadedFile(
         "parts.csv", csv_file(ERP_PARTS_HEADER, "#A1;purchased;Teil;;H87;;;;;;;;;")

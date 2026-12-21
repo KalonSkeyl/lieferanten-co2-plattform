@@ -448,3 +448,39 @@ def test_k81_02_the_apply_checks_again_and_refuses_such_a_row_in_the_staged_file
     with acting_as(admin):
         assert not ProductVersion.objects.exists()
         assert not PartPurchase.objects.exists()
+
+
+def test_r6b_02_a_bom_without_base_quantity_column_gets_its_own_hint(admin: Actor) -> None:
+    applied(admin)
+    bom = csv_file("parent_no;pos_no;component_no;quantity;unit", "PG-4711;10;T-ROHLING-ST;2;H87")
+    import_id = check_erp_import(admin, parts=None, bom=Upload("bom.csv", bom))
+    assert codes(admin, import_id) == ["H_ERP_BOM_BASE_QUANTITY_ABSENT"]
+    (entry,) = log(admin, import_id).report
+    assert "Basismenge 1" in str(entry["text"])
+    assert "gespeicherte Werte" not in str(entry["text"])
+
+
+@pytest.mark.parametrize("empty", ["parts", "bom"])
+def test_r6b_04_an_empty_file_is_csv_empty_not_no_file(admin: Actor, empty: str) -> None:
+    good_parts = Upload("parts.csv", csv_file(ERP_PARTS_HEADER, *AK_020_PARTS))
+    good_bom = Upload("bom.csv", csv_file(ERP_BOM_HEADER, *AK_020_BOM))
+    parts = Upload("parts.csv", b"") if empty == "parts" else good_parts
+    bom = Upload("bom.csv", b"") if empty == "bom" else good_bom
+    import_id = check_erp_import(admin, parts=parts, bom=bom)
+    assert log(admin, import_id).state == "invalid"
+    assert codes(admin, import_id) == ["CSV_EMPTY"]
+    with acting_as(admin):
+        assert not StagedUpload.objects.exists()
+
+
+def test_r6b_04_the_apply_counts_a_file_that_was_checked_as_present(admin: Actor) -> None:
+    import_id = check(admin)
+    good = csv_file(ERP_PARTS_HEADER, *AK_020_PARTS)
+    with acting_as(admin):
+        staged = imports._pack(good, b"")
+        StagedUpload.objects.update(content=staged, size=len(staged))
+    outcome = apply_erp_import(admin, import_id)
+    assert (outcome.state, outcome.code) == ("validated", "E_INVALID")
+    assert [f.code for f in outcome.findings] == ["CSV_EMPTY"]
+    with acting_as(admin):
+        assert not ProductVersion.objects.exists()

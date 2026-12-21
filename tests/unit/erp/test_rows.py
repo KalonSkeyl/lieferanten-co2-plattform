@@ -3,13 +3,16 @@ pure, without the database."""
 
 from __future__ import annotations
 
+import decimal
 from decimal import Decimal
 from itertools import pairwise
 
 import pytest
 
+from co2platform.calc import bom as calc_bom
 from co2platform.calc.bom import MAX_Q
 from co2platform.calc.indicators import shown_hotspots
+from co2platform.calc.numbers import CALC_CONTEXT
 from co2platform.calc.types import ComponentType, HotspotGroup
 from co2platform.erp.rows import (
     RESERVED_KEYS,
@@ -403,6 +406,23 @@ def test_k81_01_the_limit_itself_still_passes_and_one_step_more_fails() -> None:
 def test_k81_01_the_base_quantity_divides_the_resolved_quantity() -> None:
     read = boms("PG-4711;10;BG-A;1000000;H87;1", "BG-A;10;T-ROHLING-ST;1000000;H87;1000")
     assert too_large(structure_findings(ITEMS, read, {})) == []
+
+
+def test_r6b_05_the_resolution_of_the_check_runs_in_the_calculation_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[int, str]] = []
+    resolve = calc_bom.resolve
+
+    def recording(*args: object, **kwargs: object) -> object:
+        context = decimal.getcontext()
+        seen.append((context.prec, context.rounding))
+        return resolve(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("co2platform.erp.rows.resolve", recording)
+    read = boms("PG-4711;10;BG-A;2;H87;3", "BG-A;10;T-ROHLING-ST;5;H87;7")
+    structure_findings(ITEMS, read, {})
+    assert seen == [(CALC_CONTEXT.prec, CALC_CONTEXT.rounding)]
 
 
 def test_k81_01_the_kept_stock_quantities_count_with_the_file_rows() -> None:

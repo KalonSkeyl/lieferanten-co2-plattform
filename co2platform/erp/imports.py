@@ -157,8 +157,9 @@ def _unpack(content: bytes) -> tuple[bytes, bytes]:
     return content[LENGTH_BYTES : LENGTH_BYTES + size], content[LENGTH_BYTES + size :]
 
 
-def _read(parts: bytes, bom: bytes) -> _Files:
-    """Stage 1 step 1: the files alone, without the database and before any lock."""
+def _read(parts: bytes, bom: bytes, *, has_parts: bool, has_bom: bool) -> _Files:
+    """Stage 1 step 1: the files alone, without the database and before any lock. A file is
+    present by its upload, not by its content: an empty one is CSV_EMPTY (R6b-04)."""
     if len(parts) + len(bom) > limits.ERP_IMPORT_MAX_BYTES:
         too_large = finding(
             "CSV_TOO_LARGE",
@@ -168,8 +169,8 @@ def _read(parts: bytes, bom: bytes) -> _Files:
         return _Files(PartsFile((), (too_large,), frozenset()), None)
     this_year = timezone.now().year
     return _Files(
-        read_parts(parts, this_year=this_year) if parts else None,
-        read_boms(bom) if bom else None,
+        read_parts(parts, this_year=this_year) if has_parts else None,
+        read_boms(bom) if has_bom else None,
     )
 
 
@@ -215,7 +216,7 @@ def check_erp_import(actor: Actor, *, parts: Upload | None, bom: Upload | None) 
     parts_content = b"" if parts is None else parts.content
     bom_content = b"" if bom is None else bom.content
     _authorize(actor, parts=parts is not None, bom=bom is not None, rows=("RZ-33", "RZ-35"))
-    files = _read(parts_content, bom_content)
+    files = _read(parts_content, bom_content, has_parts=parts is not None, has_bom=bom is not None)
     names = " + ".join(upload.name for upload in (parts, bom) if upload is not None)
     content = _pack(parts_content, bom_content)
     with acting_as(actor):
@@ -311,7 +312,12 @@ def apply_erp_import(actor: Actor, import_id: uuid.UUID) -> Applied:
         if upload is None or upload.expired:
             return _expire(log, actor)
         parts, bom = _unpack(upload.content)
-        files = _read(parts, bom)
+        files = _read(
+            parts,
+            bom,
+            has_parts=bool(log.counts.get("parts_file")),
+            has_bom=bool(log.counts.get("bom_file")),
+        )
         plan, stock, findings = _plan(files)
         if stock is None or any(not f.is_hint for f in findings):
             return Applied("validated", "E_INVALID", tuple(capped(findings)))

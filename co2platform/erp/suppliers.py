@@ -17,7 +17,7 @@ from co2platform.erp.rows import COUNTRY, NUMBER_PATTERN
 from co2platform.erp.rows import TEXTS as ROW_TEXTS
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import Conflict, ValidationFailed
-from co2platform.platform.locks import LockNamespace, lock_exclusive
+from co2platform.platform.locks import LockNamespace, lock_calc_inputs_shared, lock_exclusive
 
 TEXTS: Final = {
     "E_ERP_NUMBER_TAKEN": "Die ERP-Nummer {number} gehört schon zu einem Lieferanten.",
@@ -32,7 +32,8 @@ def assign_supplier_number(
 
     An organization without supplier data (created by hand) also gets version 1 of them from its
     name and the country, because the import knows a number only together with its data (B.3).
-    Under the ERP import lock, so no import creates the same number meanwhile; audit org.updated
+    Under the ERP import lock, so no import creates the same number meanwhile, and the writer lock
+    of the calculation inputs (06 6.5 Regel 3); audit org.updated
     with the number (02 AU-05).
     """
     authorize(actor, "RZ-05")
@@ -41,6 +42,7 @@ def assign_supplier_number(
         raise ValidationFailed({"supplier_no": ROW_TEXTS["VAL_PATTERN"]})
     with acting_as(actor):
         lock_exclusive(LockNamespace.ERP_IMPORT)
+        lock_calc_inputs_shared()
         name = accounts.lock_supplier_org(org_id)
         if SupplierNumber.objects.filter(supplier_no=number).exists():
             text = TEXTS["E_ERP_NUMBER_TAKEN"].format(number=number)

@@ -10,10 +10,11 @@ import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Final
 
 from co2platform.calc.bom import MAX_DEPTH, MAX_Q, BomAbort, quantity_too_large, resolve
+from co2platform.calc.numbers import CALC_CONTEXT
 from co2platform.calc.types import Bom, BomPosition, Part, PartType
 from co2platform.platform import limits
 from co2platform.platform.csvio import TEXTS as CSV_TEXTS
@@ -100,6 +101,9 @@ TEXTS: Final[Mapping[str, str]] = {
     ),
     "ERP_DUPLICATE_POSITION": "Position doppelt. Positionsnummer je Elternteil nur einmal.",
     "ERP_SELF_REFERENCE": "Teil enthält sich selbst.",
+    "H_ERP_BOM_BASE_QUANTITY_ABSENT": (
+        "Spalte \u201abase_quantity' fehlt; für alle Elternteile der Datei gilt die Basismenge 1."
+    ),
     "ERP_BASE_QTY_INCONSISTENT": (
         "Basismenge uneinheitlich. Gleiche base_quantity in allen Zeilen von {parent}."
     ),
@@ -491,6 +495,14 @@ def _bom_row(
     return BomRow(line, parent, int(pos), component, quantity, unit), base, []
 
 
+def _bom_column_hint(found: Finding) -> Finding:
+    """The absent base_quantity column means 1 for every parent of the file (03 B.1), unlike the
+    parts file, where an absent column keeps the stored value."""
+    if found.code == "H_CSV_OPTIONAL_COLUMN_ABSENT" and found.column == "base_quantity":
+        return erp("H_ERP_BOM_BASE_QUANTITY_ABSENT", line=found.line, column="base_quantity")
+    return found
+
+
 def read_boms(content: bytes) -> BomFile:
     """bom.csv: GR-10, the cells of B.1 and the in-file rules of B.2; base_quantity per parent."""
     table = read_table(
@@ -504,7 +516,7 @@ def read_boms(content: bytes) -> BomFile:
     if wrong := _file_type(table, "parent_no", "bom"):
         return BomFile((), (wrong,), {})
     rows: list[BomRow] = []
-    findings = list(table.findings)
+    findings = [_bom_column_hint(f) for f in table.findings]
     positions: set[tuple[str, int]] = set()
     bases: dict[str, Decimal] = {}
     for csv_row in table.rows:
@@ -648,7 +660,8 @@ def _too_large(
     found: list[Finding] = []
     limit = f"{MAX_Q:,.0f}".replace(",", ".")
     for product in products:
-        leaves = resolve(product, boms, parts)
+        with localcontext(CALC_CONTEXT):
+            leaves = resolve(product, boms, parts)
         if isinstance(leaves, BomAbort):
             continue
         leaf = next((leaf for leaf in leaves if quantity_too_large((leaf,))), None)

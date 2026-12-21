@@ -27,7 +27,15 @@ from co2platform.erp.models import (
     SupplierNumber,
     SupplierVersion,
 )
-from co2platform.erp.rows import BomFile, BomState, Item, PartRow, PartsFile, structure_findings
+from co2platform.erp.rows import (
+    BomFile,
+    BomState,
+    Item,
+    PartRow,
+    PartsFile,
+    erp,
+    structure_findings,
+)
 from co2platform.factors.models import Material, MaterialAlias
 from co2platform.factors.services import normalize_alias
 from co2platform.platform.access import Actor
@@ -404,6 +412,8 @@ class _Planner:
                 names.setdefault(row.supplier_no, row.supplier_name)
             if row.supplier_country is not None:
                 countries.setdefault(row.supplier_no, row.supplier_country)
+        wanted: dict[uuid.UUID, tuple[str, str, str, int]] = {}
+        ops: dict[uuid.UUID, SupplierOp] = {}
         for number, line in sorted(first.items()):
             known = self.stock.suppliers.get(number)
             name, country = names.get(number), countries.get(number)
@@ -422,6 +432,22 @@ class _Planner:
                 self.plan.suppliers.append(SupplierOp(number, None, 1, name, country))
                 continue
             new_name, new_country = name or known.name, country or known.country
+            # One organization may carry several numbers; its data are planned once (R6b-01).
+            earlier = wanted.setdefault(known.org_id, (new_name, new_country, number, line))
+            if earlier[:2] != (new_name, new_country):
+                self.plan.findings.append(
+                    erp(
+                        "ERP_SUPPLIER_INCONSISTENT",
+                        line=line,
+                        column="supplier_no",
+                        value=number,
+                        number=number,
+                        n=earlier[3],
+                    )
+                )
+                continue
+            if known.org_id in ops:
+                continue
             changed = [
                 (label, old, new)
                 for label, old, new in (
@@ -446,9 +472,9 @@ class _Planner:
                 for label, old, new in changed
             ]
             self.counts["suppliers_changed"] += 1
-            self.plan.suppliers.append(
-                SupplierOp(number, str(known.org_id), known.version + 1, new_name, new_country)
-            )
+            op = SupplierOp(number, str(known.org_id), known.version + 1, new_name, new_country)
+            ops[known.org_id] = op
+            self.plan.suppliers.append(op)
 
     def discontinued(self, rows: tuple[PartRow, ...]) -> None:
         listed = {row.part_no for row in rows}

@@ -4,6 +4,7 @@ C.1, AK-042): the import then uses that organization instead of creating a secon
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.test import Client
@@ -11,10 +12,12 @@ from django.test import Client
 from co2platform.accounts.models import Organization, User
 from co2platform.audit.models import AuditEvent
 from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
-from co2platform.erp.models import PartVersion, SupplierNumber, SupplierVersion
+from co2platform.erp.models import ImportLog, PartVersion, SupplierNumber, SupplierVersion
 from co2platform.erp.suppliers import TEXTS, assign_supplier_number
+from co2platform.platform import limits
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
 from co2platform.platform.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from co2platform.platform.locks import try_lock_calc_run
 from tests.builders import (
     ERP_PARTS_HEADER,
     active_user,
@@ -23,6 +26,7 @@ from tests.builders import (
     operator_org,
     supplier_org,
 )
+from tests.probe.sessions import Session
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -80,6 +84,70 @@ def test_ak_042_two_numbers_of_one_organization_create_no_second_organization(
         assert list(
             SupplierVersion.objects.values_list("supplier_org_id", "version", "name", "country")
         ) == [(org.pk, 1, "Stahl GmbH", "DE")]
+
+
+def assigned_pair(admin: Actor) -> Organization:
+    org = supplier_org("Stahl GmbH")
+    assign_supplier_number(admin, org_id=org.pk, supplier_no="S-STAHL", country="DE")
+    assign_supplier_number(admin, org_id=org.pk, supplier_no="S-STAHL-2", country="")
+    return org
+
+
+def test_r6b_01_two_numbers_with_the_same_new_data_give_one_new_version(admin: Actor) -> None:
+    org = assigned_pair(admin)
+    renamed = tuple(line.replace("Stahl GmbH", "Stahl Neu GmbH") for line in AK_042)
+    import_id = check_erp_import(
+        admin, parts=Upload("parts.csv", csv_file(ERP_PARTS_HEADER, *renamed)), bom=None
+    )
+    outcome = apply_erp_import(admin, import_id)
+    assert outcome.code is None
+    with acting_as(admin):
+        assert sorted(
+            SupplierVersion.objects.values_list("supplier_org_id", "version", "name", "country")
+        ) == [(org.pk, 1, "Stahl GmbH", "DE"), (org.pk, 2, "Stahl Neu GmbH", "DE")]
+
+
+def test_r6b_01_two_numbers_with_different_new_data_are_an_error_at_the_check(
+    admin: Actor,
+) -> None:
+    org = assigned_pair(admin)
+    differing = (
+        AK_042[0].replace("Stahl GmbH", "Stahl Neu GmbH"),
+        AK_042[1].replace("Stahl GmbH", "Stahl Alt GmbH"),
+    )
+    import_id = check_erp_import(
+        admin, parts=Upload("parts.csv", csv_file(ERP_PARTS_HEADER, *differing)), bom=None
+    )
+    with acting_as(admin):
+        entry = ImportLog.objects.filter(import_id=import_id).latest("version")
+    assert entry.state == "invalid"
+    assert [(r["code"], r["line"]) for r in entry.report if r["code"].startswith("ERP_")] == [
+        ("ERP_SUPPLIER_INCONSISTENT", 3)
+    ]
+    with acting_as(admin):
+        assert list(SupplierVersion.objects.values_list("supplier_org_id", "version")) == [
+            (org.pk, 1)
+        ]
+
+
+def test_r6b_03_the_assignment_waits_for_a_running_calculation(
+    admin: Actor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "LOCK_TIMEOUT_CALC_INPUTS", timedelta(milliseconds=200))
+    org = supplier_org("Stahl GmbH")
+    run = Session()
+    try:
+        run.begin(admin)
+        assert run.run(try_lock_calc_run) is True
+        with pytest.raises(Conflict) as caught:
+            assign_supplier_number(admin, org_id=org.pk, supplier_no="S-STAHL", country="DE")
+        assert caught.value.code == "CALC_RUNNING"
+        run.rollback()
+    finally:
+        run.close()
+    assert numbers(admin) == []
+    assign_supplier_number(admin, org_id=org.pk, supplier_no="S-STAHL", country="DE")
+    assert numbers(admin) == [("S-STAHL", 1, org.pk)]
 
 
 def test_the_assignment_is_audited_as_org_updated_without_name_and_country(admin: Actor) -> None:
