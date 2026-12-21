@@ -32,7 +32,24 @@ FACTOR_TABLES: Final = (
 )
 IMPORT_TABLES: Final = ("platform_staged_upload", "factors_import_log")
 SETUP_TABLES: Final = ("accounts_configuration", "accounts_operator_public", "accounts_setup_step")
-RLS_TABLES: Final = frozenset({"audit_event", *FACTOR_TABLES, *IMPORT_TABLES, *SETUP_TABLES})
+# The ERP tables of package 3 that P06b builds (Plan P06b D2); erp_product_detail,
+# erp_part_customer_supplied, erp_procurement_total and erp_supplier_note come later or never.
+ERP_TABLES: Final = (
+    "erp_product",
+    "erp_product_version",
+    "erp_part",
+    "erp_part_version",
+    "erp_bom",
+    "erp_bom_version",
+    "erp_bom_position",
+    "erp_part_purchase",
+    "erp_supplier_version",
+    "erp_supplier_number",
+    "erp_import_log",
+)
+RLS_TABLES: Final = frozenset(
+    {"audit_event", *FACTOR_TABLES, *IMPORT_TABLES, *SETUP_TABLES, *ERP_TABLES}
+)
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
 INSERT_ONLY_TABLES: Final = frozenset({"audit_event"})
 
@@ -44,6 +61,7 @@ LATER_SPEC_TABLES: Final = {
     "0004_factors": FACTOR_TABLES,
     "0005_imports": IMPORT_TABLES,
     "0006_setup": SETUP_TABLES,
+    "0007_erp": ERP_TABLES,
 }
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.

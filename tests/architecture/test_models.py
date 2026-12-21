@@ -1,6 +1,6 @@
 """Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6), the throttle
 table and the setup tables of package 1 (Plan P05 T1, P06a) and the factor and import tables
-of package 2 (Plan P06a)."""
+of package 2 (Plan P06a) and the ERP tables of package 3 (Plan P06b)."""
 
 from __future__ import annotations
 
@@ -34,6 +34,17 @@ EXPECTED_TABLES = {
     "accounts.OperatorPublic": "accounts_operator_public",
     "accounts.SetupStep": "accounts_setup_step",
     "platform.StagedUpload": "platform_staged_upload",
+    "erp.Product": "erp_product",
+    "erp.ProductVersion": "erp_product_version",
+    "erp.Part": "erp_part",
+    "erp.PartVersion": "erp_part_version",
+    "erp.Bom": "erp_bom",
+    "erp.BomVersion": "erp_bom_version",
+    "erp.BomPosition": "erp_bom_position",
+    "erp.PartPurchase": "erp_part_purchase",
+    "erp.SupplierVersion": "erp_supplier_version",
+    "erp.SupplierNumber": "erp_supplier_number",
+    "erp.ImportLog": "erp_import_log",
 }
 
 

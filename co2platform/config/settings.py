@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     "co2platform.audit",
     "co2platform.accounts",
     "co2platform.factors",
+    "co2platform.erp",
     "co2platform.platform_db",
 ]
 if _TESTING:

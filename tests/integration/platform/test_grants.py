@@ -41,6 +41,17 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "factors_factor_set_activation": APPEND,
     "factors_import_log": APPEND,
     "platform_staged_upload": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+    "erp_product": APPEND,
+    "erp_product_version": APPEND,
+    "erp_part": APPEND,
+    "erp_part_version": APPEND,
+    "erp_bom": APPEND,
+    "erp_bom_version": APPEND,
+    "erp_bom_position": APPEND,
+    "erp_part_purchase": APPEND,
+    "erp_supplier_version": APPEND,
+    "erp_supplier_number": APPEND,
+    "erp_import_log": APPEND,
     **PROBE_GRANTS,
 }
 CHECKED_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
