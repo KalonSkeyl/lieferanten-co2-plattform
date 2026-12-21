@@ -20,8 +20,10 @@ from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
 from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
 from co2platform.erp.models import Product
+from co2platform.factors.models import FactorSetVersion
 from co2platform.factors.services import load_seed
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
+from co2platform.runs.models import Run, RunEvent
 from co2platform.suppliers.models import DataRequestItem, Dataset, DatasetVersion
 from co2platform.suppliers.requests import create_product_requests
 
@@ -158,6 +160,31 @@ def ak_020_product(admin: Actor) -> uuid.UUID:
     assert apply_erp_import(admin, import_id).code is None
     with acting_as(admin):
         return Product.objects.get(product_no="PG-4711").pk
+
+
+def interrupted_run(admin: Actor, product_id: uuid.UUID | None = None) -> uuid.UUID:
+    """A run head with the event `started` and no end event, as a crashed run leaves it (05 10.4):
+    of the product, or the Scope 3 run without one; newer than every run before it."""
+    with acting_as(admin):
+        head = Run.objects.create(
+            run_type="scope3" if product_id is None else "product",
+            product_id=product_id,
+            run_year=2025,
+            factor_set_version=FactorSetVersion.objects.get(factor_set_ref__factor_set_id="SEED"),
+            hotspot_n=5,
+            top_supplier_n=20,
+            time_budget_s=40,
+            engine_spec_version="calc-spec-2.7",
+            created_by_id=admin.user_id,
+        )
+        RunEvent.objects.create(run=head, kind="started")
+    return head.pk
+
+
+def run_event_kinds(admin: Actor) -> list[str]:
+    """The kinds of all run events, sorted: what the runs of a test left behind."""
+    with acting_as(admin):
+        return sorted(RunEvent.objects.values_list("kind", flat=True))
 
 
 @dataclass(frozen=True)

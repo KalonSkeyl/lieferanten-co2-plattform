@@ -14,6 +14,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("", include("co2platform.erp.urls")),
     path("", include("co2platform.suppliers.urls")),
     path("", include("co2platform.runs.urls")),
+    path("", include("co2platform.reporting.urls")),
 ]
 
 handler400 = "co2platform.platform.views.bad_request"

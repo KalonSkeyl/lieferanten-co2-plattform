@@ -192,6 +192,7 @@ class Scope3Values:
     data_year_max: int | None
     input_lines_total: int | None
     input_lines_prefill_unchanged: int | None
+    hotspot_n: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +228,7 @@ class ProductValues:
     product_mass: Decimal | None
     input_lines_total: int | None
     input_lines_prefill_unchanged: int | None
+    comparison: Comparison | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,6 +280,11 @@ def _number(value: Decimal | None, scale: int) -> str | None:
     if value is None:
         return None
     return format(quantize(value, scale), ",f").translate(_GERMAN)
+
+
+def display_number(value: Decimal | None, scale: int) -> str | None:
+    """The display rounding of 05 11.5 for the pages of reporting (Plan P10a)."""
+    return _number(value, scale)
 
 
 def _percent(value: Decimal | None) -> str:
@@ -479,6 +486,7 @@ def scope3_result(run_id: uuid.UUID) -> Scope3Values | None:
         data_year_max=row.data_year_max,
         input_lines_total=_count(report.get("input_lines_total")),
         input_lines_prefill_unchanged=_count(report.get("input_lines_prefill_unchanged")),
+        hotspot_n=row.run.hotspot_n,
     )
 
 
@@ -487,11 +495,29 @@ def product_result(run_id: uuid.UUID) -> ProductValues | None:
     failed or an unknown run). A result of status not_calculable has no figures. Inside
     acting_as."""
     row = ProductResult.objects.filter(run_id=run_id).select_related("run").first()
-    if row is None:
-        return None
+    return None if row is None else _product_values(row)
+
+
+def latest_product_results() -> dict[uuid.UUID, ProductValues]:
+    """Per product the result of its last completed product run, in one query (03 J.1: the
+    dashboard reads stored runs only; 06 6.5: only runs with `completed`). Inside acting_as."""
+    latest = (
+        Run.objects.filter(
+            run_type="product",
+            pk__in=RunEvent.objects.filter(kind="completed").values("run_id"),
+        )
+        .order_by("product_id", "-created_at", "-id")
+        .distinct("product_id")
+        .values("pk")
+    )
+    rows = ProductResult.objects.filter(run_id__in=latest).select_related("run")
+    return {row.product_id: _product_values(row) for row in rows}
+
+
+def _product_values(row: ProductResult) -> ProductValues:
     metrics = row.metrics
     return ProductValues(
-        run_id=run_id,
+        run_id=row.run_id,
         product_id=row.product_id,
         run_year=row.run.run_year,
         cutoff=row.run.cutoff,
@@ -519,6 +545,7 @@ def product_result(run_id: uuid.UUID) -> ProductValues | None:
         product_mass=row.product_mass,
         input_lines_total=_count(metrics.get("input_lines_total")),
         input_lines_prefill_unchanged=_count(metrics.get("input_lines_prefill_unchanged")),
+        comparison=product_comparison(row),
     )
 
 
@@ -560,35 +587,45 @@ def hotspot_tables(
     """05 8.7 display: the first n groups per dimension and the REST row "Übrige (k)" of
     calc.indicators.shown_hotspots (P04 review rule 2); `total` is the PCF or the Scope 3 sum.
     A dimension without stored rows is left out (a run of P09a has none)."""
-    tables: list[HotspotTable] = []
-    for dimension in dimensions:
-        groups = groups_of(rows, dimension)
-        if not groups:
-            continue
-        with localcontext(CALC_CONTEXT):
-            shown = shown_hotspots(groups, total, n)
-        rest = len(groups) - n
-        tables.append(
-            HotspotTable(
-                DIMENSION_TEXTS[dimension],
-                tuple(
-                    HotspotRow(
-                        key=f"Übrige ({rest})"
-                        if group.key == "REST"
-                        else _group_key(dimension, group.key, names),
-                        value=_kg(group.emissions),
-                        share=_percent(group.share),
-                        cum=_percent(group.cum),
-                        pareto80=PLACEHOLDER
-                        if group.pareto80 is None
-                        else ("ja" if group.pareto80 else "nein"),
-                        boundary=group.boundaries,
-                    )
-                    for group in shown
-                ),
+    tables = (
+        hotspot_table(groups_of(rows, dimension), dimension, total, n, names)
+        for dimension in dimensions
+    )
+    return tuple(table for table in tables if table is not None)
+
+
+def hotspot_table(
+    groups: tuple[HotspotGroup, ...],
+    dimension: str,
+    total: Decimal,
+    n: int,
+    names: Mapping[str, str],
+) -> HotspotTable | None:
+    """One dimension of 05 8.7 for display (first n groups and the REST row); None without a
+    group. The dashboard of reporting reads the groups with hotspot_groups (Plan P10a)."""
+    if not groups:
+        return None
+    with localcontext(CALC_CONTEXT):
+        shown = shown_hotspots(groups, total, n)
+    rest = len(groups) - n
+    return HotspotTable(
+        DIMENSION_TEXTS[dimension],
+        tuple(
+            HotspotRow(
+                key=f"Übrige ({rest})"
+                if group.key == "REST"
+                else _group_key(dimension, group.key, names),
+                value=_kg(group.emissions),
+                share=_percent(group.share),
+                cum=_percent(group.cum),
+                pareto80=PLACEHOLDER
+                if group.pareto80 is None
+                else ("ja" if group.pareto80 else "nein"),
+                boundary=group.boundaries,
             )
-        )
-    return tuple(tables)
+            for group in shown
+        ),
+    )
 
 
 def position_rows(

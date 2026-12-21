@@ -2,6 +2,7 @@
 {% block title %}Lieferanten{% endblock %}
 {% block content %}
 <h1>Lieferanten</h1>
+<p><a href="{% url 'reporting:dashboard' %}">Übersicht</a></p>
 {% if organizations.may_list_operator_users %}<p><a href="{% url 'accounts:operator-users' %}">Nutzer der Betreiber-Organisation</a></p>{% endif %}
 {% if organizations.may_import_erp %}<p><a href="{% url 'erp:import-upload' %}">ERP-Import</a></p>{% endif %}
 <p><a href="{% url 'suppliers:products' %}">Produkte und Datenanfragen</a></p>
