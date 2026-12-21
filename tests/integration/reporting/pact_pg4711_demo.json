@@ -1,0 +1,70 @@
+{
+  "data": [
+    {
+      "comment": "Calculated following PACT Methodology V3 with the deviations disclosed in this comment; primaryDataShare and exemptedEmissionsPercent are given in percent (0-100). Deviation from PACT Methodology 3.1.2 and 5.3.3: sector-specific rules (e.g. Catena-X PCF Rulebook) are not applied and the calculation model is not verified. Secondary emission factors have not yet been checked against PACT Methodology 4.1.3.2. Deviation from PACT Methodology 3.3.1.1, 3.3.2.1 and 3.3.2.2 (not accounted for): systematic exclusions: transport of raw materials to suppliers (3.3.2.1), waste treatment at suppliers (3.3.2.2), external processing and auxiliary materials at suppliers unless reported (3.3.1.1), inbound transport to the manufacturer (3.3.2.1), waste treatment at the manufacturer (3.3.2.2). Packaging at suppliers is not included; PACT Methodology 3.3.1.1 recommends including packaging emissions unless they fall below the exemption rules. Deviation from PACT Methodology 3.3.1.2: exclusions are assumed to represent 5 % of the footprint (platform default, not measured), not less than 3 %. Average-data values cover material production only (50.3974 % of the footprint); exemptedEmissionsPercent includes the missing processing: 2 % of the footprint is the platform's default estimate for average-data values without calculated processing (50.3974 % of the footprint). Deviation from PACT Methodology 3.3.2.3: electricity not covered by contractual instruments is calculated with location-based grid factors because site totals were entered without electricity consumption. Deviation from PACT Methodology 3.3.2.3: energy upstream emissions are missing for part of the site data. Deviation from PACT Methodology 3.2.2: GWP basis unknown for 92.4 % of the footprint; factors are not converted between IPCC reports. Own manufacturing entered as a single value (source: Energy bill of the plant, 2025) and counted as secondary data. Deviation from PACT Methodology 3.2.3: supplier data whose reference period ends within or after this reference period are used (data years: 2025); their validity period does not lie within it. Carbon content covers the fossil carbon of plastics in the material catalogue only, not carbon in metals. The values 0 for biogenic carbon content and biogenic CO2 uptake mean not applicable under the 5 % rule (PACT Methodology 3.3.2.4); biogenic non-CO2 emissions and land-use change emissions are left empty because they are unknown. Deviation from PACT Methodology 3.3.1.4: site emissions are allocated by mass without checking whether process subdivision avoids the allocation, without classifying outputs as co-product or waste by the decision tree of the methodology, and without determining the economic value ratio of the co-products.",
+      "companyIds": [
+        "urn:pact:example.test:company:1"
+      ],
+      "companyName": "Maschinenbau Test GmbH",
+      "created": "{{created}}",
+      "id": "{{id}}",
+      "pcf": {
+        "allocationRulesDescription": "Supplier and own-site emissions allocated per unit by key: mass.",
+        "biogenicCO2Uptake": "0",
+        "biogenicCarbonContent": "0",
+        "boundaryProcessesDescription": "Captured processes: purchased parts per bill of materials (supplier site scope 1, scope 2 and energy upstream plus material and purchased-part inputs; material production only (secondary factors)); own manufacturing (single value). Not captured: transport of raw materials to suppliers, waste treatment at suppliers, packaging at suppliers, external processing and auxiliary materials at suppliers unless reported, inbound transport to the manufacturer, waste treatment at the manufacturer.",
+        "ccsTechnologicalCO2CaptureIncluded": false,
+        "crossSectoralStandards": [
+          "PACT Methodology 3.0 with disclosed deviations (see comment)"
+        ],
+        "declaredUnitAmount": "1",
+        "declaredUnitOfMeasurement": "piece",
+        "dqi": {
+          "geographicalDQR": "1.5074",
+          "technologicalDQR": "3.1522",
+          "temporalDQR": "4.4588"
+        },
+        "exemptedEmissionsDescription": "Platform default, not a product-specific estimate: 5 % for the processes not captured (transport of raw materials, waste treatment and packaging at suppliers, external processing and auxiliary materials at suppliers unless reported, inbound transport and waste treatment at the manufacturer). Platform default, not a product-specific estimate: 2 % for the processing after material production of parts with average-data values.",
+        "exemptedEmissionsPercent": "5",
+        "fossilCarbonContent": "0",
+        "fossilGhgEmissions": "59.13",
+        "geographyCountry": "DE",
+        "ipccCharacterizationFactors": [
+          "AR6"
+        ],
+        "packagingEmissionsIncluded": false,
+        "pcfExcludingBiogenicUptake": "59.13",
+        "pcfIncludingBiogenicUptake": "59.13",
+        "primaryDataShare": "0",
+        "productMassPerDeclaredUnit": "16",
+        "referencePeriodEnd": "2026-01-01T00:00:00+01:00",
+        "referencePeriodStart": "2025-01-01T00:00:00+01:00",
+        "secondaryEmissionFactorSources": [
+          {
+            "name": "Energy bill of the plant",
+            "version": "2025"
+          },
+          {
+            "name": "ProBas, Umweltbundesamt",
+            "version": "Metall\\Aluminium-DE-2020, Revision 2020-09-15"
+          },
+          {
+            "name": "ProBas, Umweltbundesamt",
+            "version": "Metall\\Stahl-Blech-DE-2020, Revision 2020-09-15"
+          },
+          {
+            "name": "Supplier-reported site values (grid factor source not reported)",
+            "version": "2025"
+          }
+        ]
+      },
+      "productDescription": "Pumpengehäuse",
+      "productIds": [
+        "urn:pact:example.test:supplier-id:PG-4711"
+      ],
+      "productNameCompany": "Pumpengehäuse",
+      "specVersion": "3.0.3",
+      "status": "Active"
+    }
+  ]
+}

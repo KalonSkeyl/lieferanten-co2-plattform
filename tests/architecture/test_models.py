@@ -69,7 +69,10 @@ EXPECTED_TABLES = {
     "runs.Scope3Result": "runs_scope3_result",
     "runs.SupplierRank": "runs_supplier_rank",
     "reporting.ReportExport": "reporting_report_export",
+    "reporting.PactExport": "reporting_pact_export",
 }
+# 04 reporting_pact_export: the key is the PACT id, a UUID v4 (05 13.2, Plan P10b D7).
+UUID4_KEYS = frozenset({"reporting.PactExport"})
 
 
 def project_models() -> list[type[models.Model]]:
@@ -87,10 +90,11 @@ def test_user_model_is_accounts_user() -> None:
 
 
 @pytest.mark.parametrize("model", project_models(), ids=lambda model: model._meta.label)
-def test_primary_key_is_uuid7_from_python(model: type[models.Model]) -> None:
+def test_primary_key_is_a_uuid_from_python(model: type[models.Model]) -> None:
     primary_key = model._meta.pk
     assert isinstance(primary_key, models.UUIDField)
-    assert primary_key.default is uuid.uuid7
+    expected = uuid.uuid4 if model._meta.label in UUID4_KEYS else uuid.uuid7
+    assert primary_key.default is expected
 
 
 @pytest.mark.parametrize("model", project_models(), ids=lambda model: model._meta.label)

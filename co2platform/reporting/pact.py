@@ -252,6 +252,11 @@ def percent_encoded(text: str) -> str:
     )
 
 
+def product_urn(company: CompanyData, product: ProductFacts) -> str:
+    """05 13.2 productIds: urn:pact:<company_domain>:supplier-id:<product_no encoded>."""
+    return f"urn:pact:{company.company_domain}:supplier-id:{percent_encoded(product.product_no)}"
+
+
 # ---------------------------------------------------------------- blocks (05 13.6)
 
 
@@ -621,9 +626,7 @@ def footprint(
         "companyName": company.company_name,
         "companyIds": list(company.company_ids),
         "productDescription": product.description,
-        "productIds": [
-            f"urn:pact:{company.company_domain}:supplier-id:{percent_encoded(product.product_no)}"
-        ],
+        "productIds": [product_urn(company, product)],
         "productNameCompany": product.name_company,
         "comment": " ".join(comments(basis)),
         "pcf": carbon,

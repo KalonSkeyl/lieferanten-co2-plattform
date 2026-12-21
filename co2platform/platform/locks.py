@@ -29,6 +29,7 @@ class LockNamespace(IntEnum):
     SUPPLIER_IMPORT = 3
     FACTOR_IMPORT = 4
     INVITATION_IMPORT = 5
+    PACT_EXPORT = 6
 
 
 def try_lock_calc_run() -> bool:

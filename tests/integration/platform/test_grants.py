@@ -75,6 +75,7 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "runs_scope3_result": APPEND,
     "runs_supplier_rank": APPEND,
     "reporting_report_export": APPEND,
+    "reporting_pact_export": APPEND,
     **PROBE_GRANTS,
 }
 # Column rights of 04 (column `rechte`, "U (…)") on tables without UPDATE on the whole table.

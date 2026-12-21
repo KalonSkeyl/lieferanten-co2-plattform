@@ -91,3 +91,15 @@ def check_deferred_constraints() -> None:
     """Check deferred keys now, so a violation fails inside the caller's savepoint (06 7.3)."""
     require_transaction()
     connections[APP_ALIAS].check_constraints()
+
+
+def database_clock() -> dt.datetime:
+    """The database clock clock_timestamp(), the clock of the stamp trigger co2p_20_stamp (06
+    6.5): for a value that must name the stamp a row is about to get (Plan P10b D8)."""
+    with connections[APP_ALIAS].cursor() as cursor:
+        cursor.execute("SELECT clock_timestamp()")
+        row = cursor.fetchone()
+    if row is None:
+        raise RuntimeError("clock_timestamp() returned no row")
+    moment: dt.datetime = row[0]
+    return moment
