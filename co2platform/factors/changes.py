@@ -1,11 +1,14 @@
 """Change set of a factor file against the stored factors (03 L.1, 06 10.4): new factors, new
 versions of existing ones, unchanged rows; only append, nothing is overwritten or deleted.
 
-Callers are inside acting_as.
+Callers are inside acting_as. The fingerprint is the SHA-256 of the canonical change set and the
+requested draft, so a check and an apply of the same file against the same stock agree.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -47,6 +50,17 @@ class ChangeSet:
     @property
     def has_changes(self) -> bool:
         return any(change.kind != UNCHANGED for change in self.changes)
+
+    def fingerprint(self, factor_set_id: str) -> bytes:
+        canonical: list[object] = [factor_set_id]
+        canonical += [
+            [
+                change.kind,
+                *map(str, change.row.attributes(("factor_id", *IDENTITY, *CONTENT)).values()),
+            ]
+            for change in sorted(self.changes, key=lambda c: c.row.factor_id)
+        ]
+        return hashlib.sha256(json.dumps(canonical, ensure_ascii=False).encode()).digest()
 
 
 def _stored_attributes(factor: EmissionFactor, version: EmissionFactorVersion) -> dict[str, object]:

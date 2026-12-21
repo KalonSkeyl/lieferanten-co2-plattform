@@ -10,6 +10,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("healthz/", health.healthz),
     path("readyz/", health.readyz),
     path("", include("co2platform.accounts.urls")),
+    path("", include("co2platform.factors.urls")),
 ]
 
 handler400 = "co2platform.platform.views.bad_request"

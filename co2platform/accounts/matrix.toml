@@ -72,3 +72,7 @@ operator_admin = []
 [rows.RZ-81]
 title = "Faktorsatz als Entwurf anlegen"
 operator_admin = []
+
+[rows.RZ-104]
+title = "Faktor-Import übernehmen oder verwerfen"
+operator_admin = ["OWNSTG", "FROM", "NEXP"]

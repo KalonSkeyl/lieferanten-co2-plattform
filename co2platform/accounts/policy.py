@@ -30,6 +30,8 @@ CONDITIONS: Final = frozenset(
         "FLD",
         "ORG",
         "FROM",
+        "OWNSTG",
+        "NEXP",
         "NSELF",
         "LAST",
         "OWNLOCK",

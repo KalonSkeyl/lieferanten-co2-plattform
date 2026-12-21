@@ -1,5 +1,6 @@
 """Factor database of package 2 (04 3.5): materials with aliases, emission factors and factor
-sets, each append-only with versions (05 2.8-2.10); RLS classes K1 and K10 (02 IS-15)."""
+sets, each append-only with versions (05 2.8-2.10); RLS classes K1 and K10 (02 IS-15); the import
+log of 06 10.4 (K2)."""
 
 from __future__ import annotations
 
@@ -298,3 +299,51 @@ class FactorSetActivation(models.Model):
 
     def __str__(self) -> str:
         return f"activation {self.activated_at:%Y-%m-%d %H:%M}"
+
+
+class ImportLog(models.Model):
+    """One version per state of a factor import (03 4.6); final states once (partial index)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    import_id = models.UUIDField()
+    version = models.IntegerField()
+    recorded_at = models.DateTimeField(default=timezone.now)
+    deleted = models.BooleanField(default=False)
+    kind = models.CharField(max_length=24, default="factors")
+    state = models.CharField(max_length=20)
+    staged_upload_id = models.UUIDField(null=True, blank=True)
+    file_name = models.CharField(max_length=100)
+    file_size = models.IntegerField()
+    row_count = models.IntegerField(default=0)
+    sha256 = models.BinaryField()
+    fingerprint = models.BinaryField(null=True, blank=True)
+    previous_applied_import_id = models.UUIDField(null=True, blank=True)
+    counts = models.JSONField(default=dict)
+    report = models.JSONField(default=list)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+
+    class Meta:
+        db_table = "factors_import_log"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["import_id", "version"], name="factors_import_log_import_id_version_uniq"
+            ),
+            models.UniqueConstraint(
+                fields=["import_id"],
+                condition=models.Q(
+                    state__in=["applied", "applied_no_changes", "discarded", "expired", "invalid"]
+                ),
+                name="factors_import_log_final",
+            ),
+        )
+        indexes = (models.Index(fields=["kind", "-recorded_at"], name="fimp_kind_recorded_at_idx"),)
+
+    def __str__(self) -> str:
+        return f"{self.import_id} v{self.version} {self.state}"

@@ -43,6 +43,9 @@ TEXTS: Final[Mapping[str, str]] = {
         "Die Datei ist größer als {limit} oder hat mehr als {rows} Datenzeilen. Teilen Sie sie"
         " auf mehrere Dateien auf."
     ),
+    "CSV_ERROR_LIMIT": (
+        "Prüfung nach {n} Fehlern abgebrochen; beheben Sie diese und laden Sie erneut hoch."
+    ),
     "VAL_REQUIRED": "Füllen Sie \u201a{label}' aus.",
     "VAL_TEXT_CONTROL_CHAR": "Unzulässiges Steuerzeichen im Text.",
     "VAL_TEXT_LENGTH": "{label}: Geben Sie zwischen {min} und {max} Zeichen ein.",
@@ -116,6 +119,17 @@ def has_control_character(text: str, *, allow: str = "\t") -> bool:
     """GR-10 Nr. 10: control characters (category Cc, also line breaks and NUL) except the tab;
     a caller with a multi-line field names its extra characters in `allow`."""
     return any(unicodedata.category(char) == "Cc" and char not in allow for char in text)
+
+
+def capped(findings: Sequence[Finding]) -> list[Finding]:
+    """At most IMPORT_MAX_VIOLATIONS errors, then the line CSV_ERROR_LIMIT (GR-09)."""
+    errors = [f for f in findings if not f.is_hint]
+    if len(errors) <= limits.IMPORT_MAX_VIOLATIONS:
+        return sorted(findings, key=lambda f: (f.line, f.column))
+    kept = sorted(errors, key=lambda f: (f.line, f.column))[: limits.IMPORT_MAX_VIOLATIONS]
+    hints = [f for f in findings if f.is_hint]
+    limit = finding("CSV_ERROR_LIMIT", n=f"{limits.IMPORT_MAX_VIOLATIONS:,}".replace(",", " "))
+    return [*sorted(hints, key=lambda f: (f.line, f.column)), *kept, limit]
 
 
 def _decode(content: bytes) -> tuple[str, list[Finding]] | Finding:

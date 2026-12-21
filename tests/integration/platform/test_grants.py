@@ -36,6 +36,8 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "factors_factor_set_version": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
     "factors_factor_set_entry": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
     "factors_factor_set_activation": APPEND,
+    "factors_import_log": APPEND,
+    "platform_staged_upload": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
     **PROBE_GRANTS,
 }
 CHECKED_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from co2platform.platform import csvio
+from co2platform.platform import csvio, limits
 from co2platform.platform.csvio import NumberError, parse_number, read_table
 
 COLUMNS = ("a", "b")
@@ -131,6 +131,15 @@ def test_scale_one_is_singular() -> None:
     with pytest.raises(NumberError) as caught:
         parse_number("1,25", scale=1, minimum=Decimal(0), maximum=Decimal(10))
     assert caught.value.text == "Höchstens 1 Nachkommastelle."
+
+
+def test_report_is_capped_with_a_last_line() -> None:
+    errors = [csvio.finding("CSV_COLUMN_COUNT", line=n, n=n, x=1, y=2) for n in range(1, 1003)]
+    capped = csvio.capped(errors)
+    assert len(capped) == limits.IMPORT_MAX_VIOLATIONS + 1
+    assert capped[-1].text == (
+        "Prüfung nach 1 000 Fehlern abgebrochen; beheben Sie diese und laden Sie erneut hoch."
+    )
 
 
 def test_long_values_are_cut_to_fifty_characters() -> None:

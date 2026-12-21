@@ -1,5 +1,5 @@
 """Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6), the throttle
-table of package 1 (Plan P05 T1) and the factor tables of package 2 (Plan P06a T1)."""
+table of package 1 (Plan P05 T1) and the factor and import tables of package 2 (Plan P06a)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,8 @@ EXPECTED_TABLES = {
     "factors.FactorSetVersion": "factors_factor_set_version",
     "factors.FactorSetEntry": "factors_factor_set_entry",
     "factors.FactorSetActivation": "factors_factor_set_activation",
+    "factors.ImportLog": "factors_import_log",
+    "platform.StagedUpload": "platform_staged_upload",
 }
 
 

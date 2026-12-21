@@ -16,6 +16,10 @@ TEXTS: Final[Mapping[str, str]] = {
     "E_TIMEOUT": "Die Anfrage hat zu lange gedauert. Versuchen Sie es in einer Minute erneut.",
     "E_UNAVAILABLE": "Die Plattform ist gerade nicht erreichbar. Versuchen Sie es später erneut.",
     "E_SERVER": "Ein Fehler ist aufgetreten. Versuchen Sie es später erneut.",
+    "E_IMPORT_RUNNING": (
+        "Gerade wird eine andere Datei dieser Art geprüft oder übernommen. Versuchen Sie es in"
+        " einer Minute erneut."
+    ),
 }
 # SQLSTATE of statement_timeout (query_canceled) and lock_timeout (lock_not_available).
 TIMEOUT_STATES: Final = frozenset({"57014", "55P03"})

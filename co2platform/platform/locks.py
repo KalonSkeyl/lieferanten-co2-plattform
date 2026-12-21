@@ -7,6 +7,7 @@ sets a setting itself; the lock timeout goes through db_context.set_lock_timeout
 
 from __future__ import annotations
 
+import uuid
 from enum import IntEnum
 from typing import Final
 
@@ -24,6 +25,7 @@ LOCK_NOT_AVAILABLE: Final = "55P03"
 
 class LockNamespace(IntEnum):
     CALC_INPUTS = 1
+    FACTOR_IMPORT = 4
 
 
 def try_lock_calc_run() -> bool:
@@ -56,6 +58,32 @@ def lock_calc_inputs_shared() -> None:
         except OperationalError as error:
             if getattr(error.__cause__, "sqlstate", None) == LOCK_NOT_AVAILABLE:
                 raise Conflict("CALC_RUNNING") from error
+            raise
+    set_lock_timeout(limits.LOCK_TIMEOUT_DEFAULT)
+
+
+def scope_key(scope: uuid.UUID | None) -> int:
+    """Second key of 06 6.5: the last four bytes; the leading bytes of UUIDv7 are time."""
+    return 0 if scope is None else int.from_bytes(scope.bytes[-4:], "big", signed=True)
+
+
+def lock_exclusive(namespace: LockNamespace, scope: uuid.UUID | None = None) -> None:
+    """Import lock (06 10.5): exclusive, waits at most LOCK_TIMEOUT_IMPORT, then E_IMPORT_RUNNING.
+
+    Always before lock_calc_inputs_shared (6.5 lock order). Afterwards lock_timeout is
+    LOCK_TIMEOUT_DEFAULT, as after lock_calc_inputs_shared.
+    """
+    require_transaction()
+    set_lock_timeout(limits.LOCK_TIMEOUT_IMPORT)
+    with connections[APP_ALIAS].cursor() as cursor:
+        try:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(%s::integer, %s::integer)",
+                [str(namespace.value), str(scope_key(scope))],
+            )
+        except OperationalError as error:
+            if getattr(error.__cause__, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise Conflict("E_IMPORT_RUNNING") from error
             raise
     set_lock_timeout(limits.LOCK_TIMEOUT_DEFAULT)
 

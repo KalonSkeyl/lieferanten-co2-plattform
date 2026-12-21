@@ -1,0 +1,34 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if refusal %}Fehler: {% endif %}Faktor-Import {{ page.file_name }}{% endblock %}
+{% block content %}
+<h1>Faktor-Import</h1>
+{% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
+<dl>
+<dt>Datei</dt><dd>{{ page.file_name }} ({{ page.file_size }} Byte, {{ page.row_count }} Datenzeilen)</dd>
+<dt>SHA-256</dt><dd><code>{{ page.sha256 }}</code></dd>
+<dt>Zustand</dt><dd id="import-state">{{ page.state_label }}</dd>
+<dt>Kennung</dt><dd><code>{{ page.import_id }}</code></dd>
+{% if page.counts %}
+<dt>Vorschau</dt><dd id="import-counts">{{ page.counts.new }} neue Faktoren, {{ page.counts.version }} neue Versionen, {{ page.counts.unchanged }} unverändert</dd>
+{% if page.counts.factor_set_id %}<dt>Faktorsatz-Entwurf</dt><dd>{{ page.counts.factor_set_id }}</dd>{% endif %}
+{% endif %}
+</dl>
+{% with rows=findings|default:page.report %}
+{% if rows %}
+<h2>Prüfbericht</h2>
+<table id="import-report">
+<thead><tr><th scope="col">Zeile</th><th scope="col">Spalte</th><th scope="col">Gelesener Wert</th><th scope="col">Problem</th><th scope="col">Kennung</th></tr></thead>
+<tbody>
+{% for row in rows %}<tr><td>{% if row.line %}{{ row.line }}{% endif %}</td><td>{{ row.column }}</td><td>{{ row.value }}</td><td>{{ row.text }}</td><td>{{ row.code }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endwith %}
+{% if page.may_apply %}
+<form method="post" action="{% url 'factors:import-apply' page.import_id %}">{% csrf_token %}<button type="submit" id="import-apply">Import übernehmen</button></form>
+<form method="post" action="{% url 'factors:import-discard' page.import_id %}">{% csrf_token %}<button type="submit" id="import-discard">Verwerfen</button></form>
+{% else %}
+<p><a href="{% url 'factors:import-upload' %}">Weitere Datei prüfen</a></p>
+{% endif %}
+{% endblock %}

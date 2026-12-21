@@ -31,7 +31,7 @@ from co2platform.platform import limits
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.csvio import CsvTable, read_table
 from co2platform.platform.errors import ValidationFailed
-from co2platform.platform.locks import lock_calc_inputs_shared
+from co2platform.platform.locks import LockNamespace, lock_calc_inputs_shared, lock_exclusive
 
 SEED_DIR: Final = Path(__file__).with_name("seed")
 SEED_FACTORS: Final = SEED_DIR / "factors.csv"
@@ -164,6 +164,7 @@ def load_seed(actor: Actor, *, system: bool = False) -> SeedLoad:
     authorize(actor, "RZ-81")
     user_id = None if system else actor.user_id
     with acting_as(actor):
+        lock_exclusive(LockNamespace.FACTOR_IMPORT)
         lock_calc_inputs_shared()
         changes = _only_missing(seed_changes())
         materials = _add_materials(seed_materials(), user_id)
