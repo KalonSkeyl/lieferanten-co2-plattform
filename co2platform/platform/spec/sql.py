@@ -257,7 +257,11 @@ def index_names(table: str) -> list[str]:
     spec = _TABLES[table]
     return [
         *(unique_name(table, unique) for unique in spec["uniq"]),
-        *(index_name(table, index) for index, _purpose in spec["idx"]),
+        *(
+            index_name(table, index)
+            for index, _purpose in spec["idx"]
+            if not index.startswith("PRIMARY KEY")
+        ),
     ]
 
 

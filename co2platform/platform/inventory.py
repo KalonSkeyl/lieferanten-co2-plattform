@@ -64,13 +64,20 @@ SUPPLIER_TABLES: Final = (
 SUPPLIER_IMPORT_TABLES: Final = ("suppliers_import_log",)
 # The review of a submitted version (Plan P08 D1).
 SUPPLIER_REVIEW_TABLES: Final = ("suppliers_comment", "suppliers_review_decision")
-# The run tables of package 6 that P09a builds (Plan P09a D1); positions, hotspots, scope 3 and
-# the batch come with P09b or later.
+# The run tables of package 6 that P09a builds (Plan P09a D1).
 RUN_TABLES: Final = (
     "runs_run",
     "runs_run_event",
     "runs_run_snapshot",
     "runs_product_result",
+)
+# Results per position, hotspots, Scope 3 result and supplier ranking (Plan P09b D1); the batch
+# of "Alle berechnen" comes later.
+RUN_RESULT_TABLES: Final = (
+    "runs_position_result",
+    "runs_hotspot",
+    "runs_scope3_result",
+    "runs_supplier_rank",
 )
 RLS_TABLES: Final = frozenset(
     {
@@ -83,6 +90,7 @@ RLS_TABLES: Final = frozenset(
         *SUPPLIER_IMPORT_TABLES,
         *SUPPLIER_REVIEW_TABLES,
         *RUN_TABLES,
+        *RUN_RESULT_TABLES,
     }
 )
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
@@ -101,6 +109,7 @@ LATER_SPEC_TABLES: Final = {
     "0009_supplier_imports": SUPPLIER_IMPORT_TABLES,
     "0010_supplier_reviews": SUPPLIER_REVIEW_TABLES,
     "0011_runs": RUN_TABLES,
+    "0012_run_results": RUN_RESULT_TABLES,
 }
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.

@@ -1,7 +1,7 @@
 """Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6), the throttle
 table and the setup tables of package 1 (Plan P05 T1, P06a) and the factor and import tables
 of package 2 (Plan P06a), the ERP tables of package 3 (Plan P06b) and the supplier tables
-of packages 4 and 5 (Plan P07a) and the run tables of package 6 (Plan P09a)."""
+of packages 4 and 5 (Plan P07a) and the run tables of package 6 (Plan P09a, P09b)."""
 
 from __future__ import annotations
 
@@ -62,6 +62,10 @@ EXPECTED_TABLES = {
     "runs.RunEvent": "runs_run_event",
     "runs.RunSnapshot": "runs_run_snapshot",
     "runs.ProductResult": "runs_product_result",
+    "runs.PositionResult": "runs_position_result",
+    "runs.Hotspot": "runs_hotspot",
+    "runs.Scope3Result": "runs_scope3_result",
+    "runs.SupplierRank": "runs_supplier_rank",
 }
 
 
