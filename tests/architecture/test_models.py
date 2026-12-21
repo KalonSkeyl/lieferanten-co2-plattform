@@ -1,5 +1,5 @@
-"""Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6) and the throttle
-table of package 1 (Plan P05 T1)."""
+"""Model rules of 06 6.5 Nr. 1a (5.5 Nr. 7), the tables of package 0 (04 8.6), the throttle
+table of package 1 (Plan P05 T1) and the factor tables of package 2 (Plan P06a T1)."""
 
 from __future__ import annotations
 
@@ -18,6 +18,16 @@ EXPECTED_TABLES = {
     "accounts.Invitation": "accounts_invitation",
     "accounts.Throttle": "accounts_throttle",
     "audit.AuditEvent": "audit_event",
+    "factors.Material": "factors_material",
+    "factors.MaterialVersion": "factors_material_version",
+    "factors.MaterialAlias": "factors_material_alias",
+    "factors.MaterialAliasVersion": "factors_material_alias_version",
+    "factors.EmissionFactor": "factors_emission_factor",
+    "factors.EmissionFactorVersion": "factors_emission_factor_version",
+    "factors.FactorSet": "factors_factor_set",
+    "factors.FactorSetVersion": "factors_factor_set_version",
+    "factors.FactorSetEntry": "factors_factor_set_entry",
+    "factors.FactorSetActivation": "factors_factor_set_activation",
 }
 
 

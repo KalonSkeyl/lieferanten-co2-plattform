@@ -15,7 +15,7 @@ import ast
 from pathlib import Path
 from typing import Final
 
-from co2platform.platform.inventory import SPEC_PACKAGES
+from co2platform.platform.inventory import LATER_SPEC_TABLES, SPEC_PACKAGES
 from co2platform.platform.spec import sql as spec_sql
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +28,10 @@ FORM_SUFFIX: Final = "_form"
 # (spec.sql.stamp_columns; a test model outside the spec would need its own entry).
 STAMP_COLUMNS: Final = frozenset({"created_at", "recorded_at", "updated_at"}).union(
     column
-    for table in spec_sql.tables(SPEC_PACKAGES)
+    for table in [
+        *spec_sql.tables(SPEC_PACKAGES),
+        *(t for ts in LATER_SPEC_TABLES.values() for t in ts),
+    ]
     for column, _kind in spec_sql.stamp_columns(table)
 )
 
@@ -140,4 +143,10 @@ def test_the_check_accepts_the_allowed_forms() -> None:
 
 
 def test_stamp_columns_come_from_the_spec() -> None:
-    assert {"created_at", "recorded_at", "updated_at", "occurred_at"} <= STAMP_COLUMNS
+    assert {
+        "created_at",
+        "recorded_at",
+        "updated_at",
+        "occurred_at",
+        "published_at",
+    } <= STAMP_COLUMNS

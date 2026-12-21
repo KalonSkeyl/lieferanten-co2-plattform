@@ -18,12 +18,27 @@ DJANGO_TABLES: Final = frozenset(
 ACCOUNT_TABLES: Final = frozenset(
     {"accounts_organization", "accounts_user", "accounts_invitation", "accounts_throttle"}
 )
-RLS_TABLES: Final = frozenset({"audit_event"})
+FACTOR_TABLES: Final = (
+    "factors_material",
+    "factors_material_version",
+    "factors_material_alias",
+    "factors_material_alias_version",
+    "factors_emission_factor",
+    "factors_emission_factor_version",
+    "factors_factor_set",
+    "factors_factor_set_version",
+    "factors_factor_set_entry",
+    "factors_factor_set_activation",
+)
+RLS_TABLES: Final = frozenset({"audit_event", *FACTOR_TABLES})
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
 INSERT_ONLY_TABLES: Final = frozenset({"audit_event"})
 
 # Spec packages whose tables exist; platform_db migrations and test_db_objects cover exactly these.
 SPEC_PACKAGES: Final = frozenset({"0"})
+# Tables of later packages that exist already, by the platform_db migration that holds their
+# policies, helpers, guards and stamps (spec.sql.table_migration_sql; Plan P06a D2).
+LATER_SPEC_TABLES: Final = {"0004_factors": FACTOR_TABLES}
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.
 ROW_LOCK_TABLES: Final = frozenset({"accounts_organization"})

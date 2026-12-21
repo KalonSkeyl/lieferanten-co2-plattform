@@ -16,7 +16,7 @@ from django.db.migrations.loader import MigrationLoader
 from co2platform.accounts.models import Organization
 from co2platform.audit.models import AuditEvent
 from co2platform.platform.db_roles import APP_ALIAS, OWNER_ALIAS
-from co2platform.platform.inventory import RLS_TABLES, SPEC_PACKAGES
+from co2platform.platform.inventory import LATER_SPEC_TABLES, RLS_TABLES, SPEC_PACKAGES
 from co2platform.platform.migration_ops import add_check_constraints
 from co2platform.platform.spec import sql as spec_sql
 from tests.probe.inventory import PROBE_TABLES
@@ -51,10 +51,12 @@ def normalize(text: object) -> str:
 # Tables of a later package that exist already (Plan P05 T1): their CHECK and index names are
 # compared like those of SPEC_PACKAGES; they have no RLS, policy or trigger in the spec.
 EARLY_TABLES = ("accounts_throttle",)
+# Later tables with policies, helpers, guards and stamps in their own platform_db migration.
+LATER_TABLES = tuple(table for tables in LATER_SPEC_TABLES.values() for table in tables)
 
 
 def spec_tables() -> list[str]:
-    return [*spec_sql.tables(SPEC_PACKAGES), *EARLY_TABLES]
+    return [*spec_sql.tables(SPEC_PACKAGES), *EARLY_TABLES, *LATER_TABLES]
 
 
 def set_context(kind: str, role: str, org: str = "", user: str = "") -> None:
@@ -84,15 +86,19 @@ def migration_sql(name: str) -> tuple[list[str], list[str]]:
 
 def test_functions_match_the_spec() -> None:
     found = {
-        str(name): (normalize(source), config)
-        for name, source, config in rows(
-            "SELECT proname, prosrc, proconfig FROM pg_proc"
+        str(name): (normalize(source), config, definer)
+        for name, source, config, definer in rows(
+            "SELECT proname, prosrc, proconfig, prosecdef FROM pg_proc"
             " WHERE pronamespace = 'public'::regnamespace AND starts_with(proname, 'co2p_')"
         )
     }
     expected = {
-        function.name: (normalize(function.body), [spec_sql.SEARCH_PATH_CONFIG])
-        for function in spec_sql.FUNCTIONS
+        function.name: (
+            normalize(function.body),
+            [spec_sql.SEARCH_PATH_CONFIG],
+            function.argument,
+        )
+        for function in [*spec_sql.FUNCTIONS, *spec_sql.functions_of(LATER_TABLES)]
     }
     assert found == expected
 
@@ -107,7 +113,8 @@ def test_row_level_security_flags() -> None:
         if row[0] not in PROBE_TABLES
     ]
     enabled = {str(name) for name, rls, _forced in found if rls}
-    assert enabled == set(spec_sql.rls_tables(SPEC_PACKAGES)) == set(RLS_TABLES)
+    expected = {*spec_sql.rls_tables(SPEC_PACKAGES), *spec_sql.rls_tables_of(LATER_TABLES)}
+    assert enabled == expected == set(RLS_TABLES)
     assert [name for name, _rls, forced in found if forced] == []
 
 
@@ -119,7 +126,7 @@ def test_policies_match_the_spec() -> None:
         )
         if table not in PROBE_TABLES
     }
-    assert found == set(spec_sql.policies(SPEC_PACKAGES))
+    assert found == {*spec_sql.policies(SPEC_PACKAGES), *spec_sql.policies_of(LATER_TABLES)}
 
 
 def trigger_key(
@@ -137,7 +144,11 @@ def test_triggers_match_the_spec() -> None:
     found = {trigger_key(row) for row in rows(TRIGGER_QUERY) if row[0] not in PROBE_TABLES}
     expected = {
         (t.table, t.name, t.function, t.tgtype, t.columns, t.args)
-        for t in spec_sql.triggers(SPEC_PACKAGES)
+        for t in [
+            *spec_sql.triggers(SPEC_PACKAGES),
+            *spec_sql.triggers_of(LATER_TABLES),
+            *spec_sql.guard_triggers_of(LATER_TABLES),
+        ]
     }
     assert found == expected
 
@@ -186,6 +197,28 @@ def test_trigger_migration_equals_the_generator() -> None:
         spec_sql.trigger_migration_sql(SPEC_PACKAGES),
         spec_sql.trigger_migration_reverse_sql(SPEC_PACKAGES),
     )
+
+
+@pytest.mark.parametrize("name", sorted(LATER_SPEC_TABLES))
+def test_later_table_migrations_equal_the_generator(name: str) -> None:
+    tables = LATER_SPEC_TABLES[name]
+    assert migration_sql(name) == (
+        spec_sql.table_migration_sql(tables),
+        spec_sql.table_migration_reverse_sql(tables),
+    )
+
+
+def test_guard_triggers_fire_only_for_the_application_role() -> None:
+    found = {
+        str(name): str(definition)
+        for name, definition in rows(
+            "SELECT tgname, pg_get_triggerdef(oid) FROM pg_trigger"
+            " WHERE starts_with(tgname, 'co2p_45') OR starts_with(tgname, 'co2p_46')"
+            " OR starts_with(tgname, 'co2p_50')"
+        )
+    }
+    assert set(found) == {t.name for t in spec_sql.guard_triggers_of(LATER_TABLES)}
+    assert all("WHEN ((CURRENT_USER = 'co2p_app'::name))" in text for text in found.values())
 
 
 def test_audit_insert_without_context_is_refused() -> None:

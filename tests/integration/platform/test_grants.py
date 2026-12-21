@@ -13,6 +13,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 READ = frozenset({"SELECT"})
 READ_WRITE = frozenset({"SELECT", "INSERT", "UPDATE"})
+APPEND = frozenset({"SELECT", "INSERT"})
 EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "django_migrations": READ,
     "django_content_type": READ,
@@ -25,6 +26,16 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "accounts_invitation": READ_WRITE,
     "accounts_throttle": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
     "audit_event": frozenset({"SELECT", "INSERT"}),
+    "factors_material": APPEND,
+    "factors_material_version": APPEND,
+    "factors_material_alias": APPEND,
+    "factors_material_alias_version": APPEND,
+    "factors_emission_factor": APPEND,
+    "factors_emission_factor_version": APPEND,
+    "factors_factor_set": APPEND,
+    "factors_factor_set_version": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+    "factors_factor_set_entry": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+    "factors_factor_set_activation": APPEND,
     **PROBE_GRANTS,
 }
 CHECKED_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")

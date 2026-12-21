@@ -23,6 +23,9 @@ _POLICY_CLASSES: Final = cast(Mapping[str, tuple[str, str, str | None]], datamod
 _POLICY_OF: Final = cast(Mapping[str, Sequence[str]], datamodel.POLICY_OF)
 _STAMPS: Final = cast(Sequence[tuple[str, str, str, str]], datamodel.STAMPS)
 _STAMP_RESET: Final = cast(Mapping[tuple[str, str], str], datamodel.STAMP_RESET)
+_HELPERS: Final = cast(Sequence[tuple[str, str, str, str, str]], datamodel.HELPERS)
+_GUARDS: Final = cast(Sequence[tuple[str, str, str, str, str, str]], datamodel.GUARDS)
+_GUARD_TRIGGER: Final = cast(Mapping[str, str], datamodel.GUARD_TRIGGER)
 
 SEARCH_PATH: Final = "pg_catalog, public, pg_temp"
 SEARCH_PATH_CONFIG: Final = f"search_path={SEARCH_PATH}"
@@ -39,24 +42,32 @@ _TRIGGER_BITS: Final = {
 
 @dataclass(frozen=True)
 class Function:
-    """A trigger or context function without arguments (04 4.7, 4.11)."""
+    """A trigger, context or helper function (04 4.7, 4.11); helpers take one uuid `p` and run
+    as SECURITY DEFINER (DP-2)."""
 
     name: str
     returns: str
     language: str
     stable: bool
     body: str
+    argument: bool = False
+
+    @property
+    def signature(self) -> str:
+        return f"public.{self.name}({'uuid' if self.argument else ''})"
 
     def create_sql(self) -> str:
         volatility = " STABLE" if self.stable else ""
+        definer = " SECURITY DEFINER" if self.argument else ""
+        parameters = "p uuid" if self.argument else ""
         return (
-            f"CREATE OR REPLACE FUNCTION public.{self.name}() RETURNS {self.returns} "
-            f"LANGUAGE {self.language}{volatility}\n"
+            f"CREATE OR REPLACE FUNCTION public.{self.name}({parameters}) RETURNS {self.returns} "
+            f"LANGUAGE {self.language}{volatility}{definer}\n"
             f"  SET search_path = {SEARCH_PATH} AS $${self.body}$$;"
         )
 
     def drop_sql(self) -> str:
-        return f"DROP FUNCTION IF EXISTS public.{self.name}();"
+        return f"DROP FUNCTION IF EXISTS {self.signature};"
 
 
 @dataclass(frozen=True, order=True)
@@ -77,6 +88,7 @@ class Trigger:
     columns: tuple[str, ...] = ()
     row_level: bool = True
     args: tuple[str, ...] = ()
+    when: str = ""
 
     @property
     def tgtype(self) -> int:
@@ -91,10 +103,11 @@ class Trigger:
             for event in self.events
         )
         level = "ROW" if self.row_level else "STATEMENT"
+        when = f" WHEN ({self.when})" if self.when else ""
         args = ", ".join(f"'{arg}'" for arg in self.args)
         return (
             f"CREATE TRIGGER {self.name} BEFORE {events} ON public.{self.table} "
-            f"FOR EACH {level} EXECUTE FUNCTION public.{self.function}({args});"
+            f"FOR EACH {level}{when} EXECUTE FUNCTION public.{self.function}({args});"
         )
 
     def drop_sql(self) -> str:
@@ -253,12 +266,20 @@ def _policy_name(statement: str) -> str:
 
 
 def rls_tables(packages: Iterable[str]) -> list[str]:
-    return [table for table in tables(packages) if _policy_text(table)]
+    return rls_tables_of(tables(packages))
+
+
+def rls_tables_of(names: Sequence[str]) -> list[str]:
+    return [table for table in names if _policy_text(table)]
 
 
 def policies(packages: Iterable[str]) -> list[Policy]:
+    return policies_of(tables(packages))
+
+
+def policies_of(names: Sequence[str]) -> list[Policy]:
     result: list[Policy] = []
-    for table in rls_tables(packages):
+    for table in rls_tables_of(names):
         for statement in _policy_text(table):
             head = _POLICY_HEAD.match(statement)
             if head is None:
@@ -268,16 +289,24 @@ def policies(packages: Iterable[str]) -> list[Policy]:
 
 
 def policy_sql(packages: Iterable[str]) -> list[str]:
+    return policy_sql_of(tables(packages))
+
+
+def policy_sql_of(names: Sequence[str]) -> list[str]:
     statements: list[str] = []
-    for table in rls_tables(packages):
+    for table in rls_tables_of(names):
         statements.append(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;")
         statements.extend(_policy_text(table))
     return statements
 
 
 def policy_reverse_sql(packages: Iterable[str]) -> list[str]:
+    return policy_reverse_sql_of(tables(packages))
+
+
+def policy_reverse_sql_of(names: Sequence[str]) -> list[str]:
     statements: list[str] = []
-    for table in reversed(rls_tables(packages)):
+    for table in reversed(rls_tables_of(names)):
         names = [_policy_name(statement) for statement in _policy_text(table)]
         statements.extend(
             f"DROP POLICY IF EXISTS {name} ON public.{table};" for name in reversed(names)
@@ -300,10 +329,14 @@ def stamp_columns(table: str) -> list[tuple[str, str]]:
 
 
 def immutable_tables(packages: Iterable[str]) -> list[str]:
+    return immutable_tables_of(tables(packages))
+
+
+def immutable_tables_of(names: Sequence[str]) -> list[str]:
     """co2p_40 and co2p_41: every `runs_*` table except `runs_run_batch`, plus `audit_event` (04 4.7)."""
     return [
         table
-        for table in tables(packages)
+        for table in names
         if table == "audit_event" or (table.startswith("runs_") and table != "runs_run_batch")
     ]
 
@@ -323,9 +356,14 @@ def _stamp_trigger(table: str, column: str, kind: str) -> Trigger:
 
 
 def triggers(packages: Iterable[str]) -> list[Trigger]:
-    immutable = set(immutable_tables(packages))
+    return triggers_of(tables(packages))
+
+
+def triggers_of(names: Sequence[str]) -> list[Trigger]:
+    """co2p_20, co2p_40 and co2p_41 of the tables; the guards come from guard_triggers_of."""
+    immutable = set(immutable_tables_of(names))
     result: list[Trigger] = []
-    for table in tables(packages):
+    for table in names:
         result.extend(_stamp_trigger(table, column, kind) for column, kind in stamp_columns(table))
         if table in immutable:
             result.append(
@@ -353,4 +391,92 @@ def trigger_migration_reverse_sql(packages: Iterable[str]) -> list[str]:
     return [
         *(t.drop_sql() for t in reversed(triggers(packages))),
         *(f.drop_sql() for f in reversed(FUNCTIONS)),
+    ]
+
+
+_HELPER_CALL: Final = re.compile(r"public\.(co2p_[a-z0-9_]+)\(")
+_MACRO: Final = re.compile(r"\b(CNT|ONE|MAX)\(")
+_GUARD_RETURN: Final = {"I": "NEW", "U": "NEW", "D": "OLD"}
+APP_ONLY: Final = "current_user = 'co2p_app'"
+
+
+def _guards_of(names: Sequence[str]) -> list[tuple[str, str, str, str, str, str]]:
+    wanted = set(names)
+    return [guard for guard in _GUARDS if guard[1] in wanted and guard[2] in _GUARD_RETURN]
+
+
+def helper_functions_of(names: Sequence[str]) -> list[Function]:
+    """Helpers of 04 4.7 that the row guards of the tables call; one row `x`, no RLS, no lock."""
+    called = {name for guard in _guards_of(names) for name in _HELPER_CALL.findall(guard[3])}
+    result: list[Function] = []
+    for name, returns, table, expression, scope in _HELPERS:
+        if name not in called:
+            continue
+        if _MACRO.search(expression):
+            raise ValueError(f"{name}: helpers with CNT, ONE or MAX are not generated yet")
+        where = f" AND {datamodel.ORG_FILTER}" if scope == "org" else ""
+        body = f" SELECT {expression} FROM public.{table} x WHERE x.id = p{where} "  # noqa: S608 - spec text, no input
+        result.append(Function(name, returns, "sql", False, body, argument=True))
+    return result
+
+
+def guard_functions_of(names: Sequence[str]) -> list[Function]:
+    """co2p_45, co2p_46 and co2p_50 (04 4.7): one function per table and event, every rule of
+    spec.GUARDS in it; P0001 with the condition code and the rule number in DETAIL."""
+    grouped: dict[tuple[str, str], list[tuple[str, str, str, str, str, str]]] = {}
+    for guard in _guards_of(names):
+        grouped.setdefault((guard[1], guard[2]), []).append(guard)
+    result: list[Function] = []
+    for (table, event), rules in grouped.items():
+        checks = " ".join(
+            f"IF ({condition}) IS NOT TRUE THEN RAISE EXCEPTION '{code}' USING ERRCODE = 'P0001',"
+            f" DETAIL = '{number}'; END IF; /* {meaning} */"
+            for number, _table, _event, condition, code, meaning in rules
+        )
+        body = f" BEGIN {checks} RETURN {_GUARD_RETURN[event]} ; END "
+        result.append(
+            Function(f"{_GUARD_TRIGGER[event]}_{table}", "trigger", "plpgsql", False, body)
+        )
+    return result
+
+
+def guard_triggers_of(names: Sequence[str]) -> list[Trigger]:
+    events = {"co2p_45": "INSERT", "co2p_46": "DELETE", "co2p_50": "UPDATE"}
+    result: list[Trigger] = []
+    for function in guard_functions_of(names):
+        table = function.name.split("_guard_", 1)[1]
+        event = events[function.name[:7]]
+        result.append(Trigger(table, function.name, function.name, (event,), when=APP_ONLY))
+    return result
+
+
+def functions_of(names: Sequence[str]) -> list[Function]:
+    return [*helper_functions_of(names), *guard_functions_of(names)]
+
+
+def table_migration_sql(names: Sequence[str]) -> list[str]:
+    """One platform_db migration for tables of a later package (Plan P06a D2): policies, helpers
+    with their rights, guard functions, then stamp and guard triggers."""
+    helpers = helper_functions_of(names)
+    grants = (
+        [
+            f"REVOKE ALL ON FUNCTION {', '.join(h.signature for h in helpers)} FROM PUBLIC;",
+            f"GRANT EXECUTE ON FUNCTION {', '.join(h.signature for h in helpers)} TO co2p_app;",
+        ]
+        if helpers
+        else []
+    )
+    return [
+        *policy_sql_of(names),
+        *(function.create_sql() for function in functions_of(names)),
+        *grants,
+        *(trigger.create_sql() for trigger in [*triggers_of(names), *guard_triggers_of(names)]),
+    ]
+
+
+def table_migration_reverse_sql(names: Sequence[str]) -> list[str]:
+    return [
+        *(t.drop_sql() for t in reversed([*triggers_of(names), *guard_triggers_of(names)])),
+        *(function.drop_sql() for function in reversed(functions_of(names))),
+        *policy_reverse_sql_of(names),
     ]

@@ -44,6 +44,7 @@ OWNER_ALIAS_ALLOWED = {
     "tests/integration/platform/test_db_guard.py",
     "tests/probe/test_ml_10.py",
     "tests/probe/test_ml_04_35.py",
+    "tests/integration/factors/test_guards.py",
 }
 EXPECTED_SILENCED = ["auth.W004", "security.W002", "security.W005", "security.W021"]
 PRODUCTION_PROBE = """
