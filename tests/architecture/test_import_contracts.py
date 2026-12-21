@@ -13,6 +13,7 @@ EXPECTED_CONTRACTS = {
     "accounts-internals",
     "audit-internals",
     "runs-internals",
+    "reporting-internals",
     "staging-internals",
     "pure-domain",
     "no-psycopg-outside-platform",
@@ -55,4 +56,4 @@ def test_lint_imports_keeps_every_contract() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Contracts: 7 kept, 0 broken." in result.stdout
+    assert "Contracts: 8 kept, 0 broken." in result.stdout

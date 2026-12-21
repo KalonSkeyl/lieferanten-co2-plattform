@@ -1,0 +1,31 @@
+"""Tables of the reporting module (04 3.9): the protocol of the report exports (Plan P10a). An
+operator table (RLS K2, 02 IS-12), append only through the rights SELECT and INSERT (the trigger
+co2p_40 covers only runs_* and audit_event); the file is not stored, it is generated again from
+the run (04 3.9, 05 13.7)."""
+
+from __future__ import annotations
+
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class ReportExport(models.Model):
+    """One report export of a Scope 3 run (OB-27, REQ-044; audit export.created, AU-48)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    run = models.ForeignKey("runs.Run", on_delete=models.PROTECT, related_name="+", db_index=False)
+    format = models.CharField(max_length=8)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "reporting_report_export"
+        indexes = (models.Index(fields=["run"], name="rexp_run_id_idx"),)
+
+    def __str__(self) -> str:
+        return f"reporting_report_export {self.id}"

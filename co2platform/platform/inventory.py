@@ -79,6 +79,8 @@ RUN_RESULT_TABLES: Final = (
     "runs_scope3_result",
     "runs_supplier_rank",
 )
+# The protocol of the report exports (Plan P10a); the PACT export protocol comes with P10b.
+REPORT_TABLES: Final = ("reporting_report_export",)
 RLS_TABLES: Final = frozenset(
     {
         "audit_event",
@@ -91,6 +93,7 @@ RLS_TABLES: Final = frozenset(
         *SUPPLIER_REVIEW_TABLES,
         *RUN_TABLES,
         *RUN_RESULT_TABLES,
+        *REPORT_TABLES,
     }
 )
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
@@ -110,6 +113,7 @@ LATER_SPEC_TABLES: Final = {
     "0010_supplier_reviews": SUPPLIER_REVIEW_TABLES,
     "0011_runs": RUN_TABLES,
     "0012_run_results": RUN_RESULT_TABLES,
+    "0013_reports": REPORT_TABLES,
 }
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.

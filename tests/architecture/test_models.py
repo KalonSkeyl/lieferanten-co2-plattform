@@ -66,6 +66,7 @@ EXPECTED_TABLES = {
     "runs.Hotspot": "runs_hotspot",
     "runs.Scope3Result": "runs_scope3_result",
     "runs.SupplierRank": "runs_supplier_rank",
+    "reporting.ReportExport": "reporting_report_export",
 }
 
 
