@@ -33,7 +33,8 @@ from co2platform.calc.types import GwpBasis
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
 from co2platform.platform.env import AppEnv
 from co2platform.platform.errors import Conflict
-from co2platform.runs.services import start_run, start_scope3_run
+from co2platform.runs.selectors import product_result
+from co2platform.runs.services import latest_completed, start_run, start_scope3_run
 from co2platform.suppliers.additional import OwnManufacturing, set_own_manufacturing
 from co2platform.suppliers.demo import SUPPLIERS, build_demo
 
@@ -58,7 +59,7 @@ OWN_VALUE: Final = Decimal("4.5")
 OWN_SOURCE: Final = "Energieabrechnung des Werks (Demo)"
 NOT_EMPTY: Final = (
     "Die Plattform ist nicht leer: es gibt schon einen Betreiber. seed_demo hat nichts geändert."
-    " Für die Demo die Datenbank zurücksetzen (make db-reset, make setup)."
+    " Für die Demo zurücksetzen mit make db-reset, make setup, make mail-up und make seed-demo."
 )
 SAME_ADDRESS: Final = "Die Adressen von Betreiber und Lieferant müssen verschieden sein."
 PRODUCTION: Final = "seed_demo läuft nicht mit APP_ENV=production; nichts geändert."
@@ -68,7 +69,13 @@ MAIL_DOWN: Final = (
 )
 HALF: Final = (
     "Die Demo ist unvollständig angelegt (Betreiber und Einladungen bestehen). Zurücksetzen mit"
-    " make db-reset und make setup, danach seed_demo erneut starten."
+    " make db-reset, make setup, make mail-up und make seed-demo."
+)
+
+
+RUN_MISSING: Final = (
+    "Der gestartete Lauf ist nicht der letzte abgeschlossene Lauf oder das Jahr des Ergebnisses"
+    " weicht vom Datenjahr ab."
 )
 
 
@@ -110,6 +117,22 @@ def _require_mail_server() -> None:
         raise Conflict("SEED_MAIL_DOWN", text=MAIL_DOWN) from error
 
 
+def _verify_runs(
+    admin: Actor, product_id: uuid.UUID, product_run: uuid.UUID, scope3_run: uuid.UUID, year: int
+) -> None:
+    """Both started runs are the last completed ones and the product result is of the data year
+    of the own manufacturing (R11-04); otherwise the demo is not whole."""
+    with acting_as(admin):
+        result = product_result(product_run)
+        if (
+            latest_completed("product", product_id) != product_run
+            or latest_completed("scope3") != scope3_run
+            or result is None
+            or result.run_year != year
+        ):
+            raise Conflict("SEED_RUN_MISSING", text=RUN_MISSING)
+
+
 def seed_demo(*, email: str, supplier_email: str) -> Seeded:
     """The demo on an empty platform. Before the first write: production, the addresses, the mail
     server and an existing operator (bootstrap_operator with skip_existing writes nothing then)
@@ -141,8 +164,10 @@ def seed_demo(*, email: str, supplier_email: str) -> Seeded:
         set_own_manufacturing(admin, built.product_id, own)
         product_run = start_run(admin, built.product_id)
         scope3_run = start_scope3_run(admin)
+        _verify_runs(admin, built.product_id, product_run, scope3_run, year)
         return Seeded(
             year, product_run, scope3_run, address, supplier_address, SUPPLIERS["S-STAHL"]
         )
     except Exception as error:
-        raise Conflict("SEED_HALF", text=HALF) from error
+        cause = getattr(error, "code", type(error).__name__)
+        raise Conflict("SEED_HALF", text=f"{HALF} Ursache: {cause}.") from error

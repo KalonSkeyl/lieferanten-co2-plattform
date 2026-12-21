@@ -26,14 +26,18 @@ Stack: Python 3.14, Django 6.1, htmx, PostgreSQL 18.
    import (product PG-4711 with four purchased parts and three suppliers), a data request to
    Stahl S GmbH with one submitted and approved dataset, own manufacturing of PG-4711, one
    product run and one Scope 3 run. It refuses a platform that already has an operator, does
-   not run with `APP_ENV=production` and stops if the mail server is not reachable (start
-   `make mail-up` first); in all three cases it changes nothing. Start again with
-   `make db-reset` and `make setup`. If it stops after the operator was created, it says so:
-   that is a half demo, and `make db-reset`, `make setup` and `make seed-demo` start it again.
-4. `seed-demo` creates no password and prints no link. It invites `admin@example.test`
-   (operator administrator) and `stahl@example.test` (administrator of Stahl S GmbH); open the
-   invitation mail in Mailpit, set a password and log in at http://127.0.0.1:8000/account/login/.
-5. `make run` serves the application at http://127.0.0.1:8000 until you stop it with Ctrl+C.
+   not run with `APP_ENV=production` and stops if the mail server is not reachable; in all
+   three cases it changes nothing. If the mail server is not reachable, start `make mail-up`
+   and run it again. If it already has an operator, start again with `make db-reset`,
+   `make setup`, `make mail-up` and `make seed-demo`. If it stops after the operator was
+   created, it says so and names the cause: that is a half demo, and the same four commands
+   start it again.
+4. `make run` serves the application at http://127.0.0.1:8000 until you stop it with Ctrl+C.
+5. `seed-demo` creates no password and prints no link. It invites `admin@example.test`
+   (operator administrator) and `stahl@example.test` (administrator of Stahl S GmbH); with the
+   server running, open the invitation mail in Mailpit, set a password and log in at
+   http://127.0.0.1:8000/account/login/. Invitations are valid for 14 days; after that only the
+   way back through `make db-reset` helps.
 
 What you see as operator: "Übersicht" (`/operator/dashboard/`) with Scope 3 of 123,097 t CO2e,
 a supplier data share of 48,4 % and PG-4711 with a PCF of 59,13 kg CO2e per piece; the target
@@ -77,8 +81,9 @@ review, own manufacturing, demo generator), `erp` (parts, bills of materials, pu
 suppliers from ERP files), `factors` (emission factors, factor sets, material catalogue),
 `accounts` (organizations, users, invitations, setup, rights matrix) and `audit`; below them
 `platform` (database context, row-level security, locks, errors, mail) and `calc`, the pure
-calculation core without Django. A layer imports only from layers below it, and only the owning
-app imports its models; `make lint-imports` checks both.
+calculation core without Django. A layer imports only from layers below it; `make lint-imports`
+checks the layers and the models of `accounts`, `audit`, `runs` and `reporting`, which only the
+owning app imports.
 
 ## Database roles
 

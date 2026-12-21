@@ -8,6 +8,7 @@ K89-02). It prints no password and no link."""
 from __future__ import annotations
 
 import socket
+import uuid
 from decimal import Decimal
 from io import StringIO
 
@@ -161,6 +162,21 @@ def test_a_stop_after_the_operator_says_half_demo_and_how_to_start_again(
         raise RuntimeError("demo data failed")
 
     monkeypatch.setattr(demo, "build_demo", broken)
-    with pytest.raises(CommandError, match=r"unvollständig.*make db-reset.*make setup"):
+    with pytest.raises(
+        CommandError, match=r"unvollständig.*make db-reset.*make setup.*Ursache: RuntimeError"
+    ):
         seed()
     assert Organization.objects.exists()
+
+
+def test_a_run_that_does_not_complete_is_a_half_demo_not_a_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R11-04: the start returns an id but no completed run exists; the command must not report
+    success, it ends as a half demo and names the code of the cause."""
+    monkeypatch.setattr(demo, "start_run", lambda *args, **kwargs: uuid.uuid4())
+    monkeypatch.setattr(demo, "start_scope3_run", lambda *args, **kwargs: uuid.uuid4())
+    out = StringIO()
+    with pytest.raises(CommandError, match=r"unvollständig.*Ursache: SEED_RUN_MISSING"):
+        call_command("seed_demo", *ARGS, stdout=out)
+    assert "Demo angelegt" not in out.getvalue()
