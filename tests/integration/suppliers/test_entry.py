@@ -192,22 +192,22 @@ def test_q_30_line_actions_repeat_without_change(world: World) -> None:
 
 def test_lines_are_checked_on_save_and_next(world: World) -> None:
     step(world, "path", 0, entry_path="trade_goods")
-    line = {"action": "line_save:1", "lock_version": "1", "material-1": "steel_unalloyed"}
+    line = {"action": "line_save:1", "lock_version": "1", "line-1-material_key": "steel_unalloyed"}
     with pytest.raises(ValidationFailed) as refused:
         save_entry(
             world.supplier,
             world.request_id,
             world.item_id,
             "materials",
-            {**line, "input_mass_kg-1": "1,1234567"},
+            {**line, "line-1-input_mass_kg": "1,1234567"},
         )
-    assert refused.value.violations == {"input_mass_kg-1": "Höchstens 6 Nachkommastellen."}
+    assert refused.value.violations == {"line-1-input_mass_kg": "Höchstens 6 Nachkommastellen."}
     ok = save_entry(
         world.supplier,
         world.request_id,
         world.item_id,
         "materials",
-        {**line, "input_mass_kg-1": "2"},
+        {**line, "line-1-input_mass_kg": "2"},
     )
     assert draft(world).content["lines"][0]["mass_kg_per_unit"] == "2"
     delete = {"action": "line_delete:1", "lock_version": str(ok.lock_version)}
@@ -254,7 +254,9 @@ def test_k82_01_mass_below_the_part_weight_is_a_finding_and_does_not_stop_next(
     page = entry_page(world.supplier, world.request_id, world.item_id, "materials")
     assert page.findings == ()
     below = line_form(
-        "line_save:1", 1, **{"material-1": "steel_unalloyed", "input_mass_kg-1": "9,999999"}
+        "line_save:1",
+        1,
+        **{"line-1-material_key": "steel_unalloyed", "line-1-input_mass_kg": "9,999999"},
     )
     save_entry(world.supplier, world.request_id, world.item_id, "materials", below)
     found = entry_page(world.supplier, world.request_id, world.item_id, "materials").findings
@@ -264,7 +266,7 @@ def test_k82_01_mass_below_the_part_weight_is_a_finding_and_does_not_stop_next(
     summary = entry_page(world.supplier, world.request_id, world.item_id, "summary")
     assert summary.findings == found
     equal = line_form(
-        "line_save:1", 3, **{"material-1": "steel_unalloyed", "input_mass_kg-1": "10"}
+        "line_save:1", 3, **{"line-1-material_key": "steel_unalloyed", "line-1-input_mass_kg": "10"}
     )
     save_entry(world.supplier, world.request_id, world.item_id, "materials", equal)
     assert draft_findings(world.supplier, world.request_id, world.item_id) == ()
@@ -308,7 +310,7 @@ def test_k82_03_line_save_on_a_line_deleted_elsewhere_is_a_conflict(world: World
     save_entry(world.supplier, world.request_id, world.item_id, "materials", add)
     other_tab = line_form("line_delete:2", 2)
     save_entry(world.supplier, world.request_id, world.item_id, "materials", other_tab)
-    typed = {"material-2": "steel_unalloyed", "input_mass_kg-2": "0,7"}
+    typed = {"line-2-material_key": "steel_unalloyed", "line-2-input_mass_kg": "0,7"}
     for seen in (2, 3):  # the old page and a page that is current but shows a missing line
         with pytest.raises(Conflict) as stale:
             save_entry(
@@ -349,11 +351,11 @@ def test_k82_07_next_drops_lines_that_are_completely_empty(world: World) -> None
     step(world, "path", 0, entry_path="trade_goods")
     add = line_form("line_add:material:2", 1)
     save_entry(world.supplier, world.request_id, world.item_id, "materials", add)
-    half = {"material-2": "aluminium_primary", "input_mass_kg-2": ""}
+    half = {"line-2-material_key": "aluminium_primary", "line-2-input_mass_kg": ""}
     with pytest.raises(ValidationFailed) as refused:
         step(world, "materials", 2, **half)
-    assert list(refused.value.violations) == ["input_mass_kg-2"]
-    saved = step(world, "materials", 2, **{"material-2": "", "input_mass_kg-2": ""})
+    assert list(refused.value.violations) == ["line-2-input_mass_kg"]
+    saved = step(world, "materials", 2, **{"line-2-material_key": "", "line-2-input_mass_kg": ""})
     assert saved.next_step == "summary"
     assert [line["line_id"] for line in draft(world).content["lines"]] == [1]
 

@@ -7,10 +7,14 @@ body { margin: 0 auto; max-width: 60rem; padding: 0 1rem; }
 .site-name { font-weight: bold; text-decoration: none; color: inherit; }
 #status p { background: #e8f4ea; padding: 0.5rem; }
 #alert:not(:empty) { background: #fdecea; padding: 0.5rem; }
-.form-errors { border-left: 4px solid #b00020; padding-left: 0.75rem; }
+.form-errors, .findings { border-left: 4px solid #b00020; padding-left: 0.75rem; }
 label { display: block; margin-top: 1rem; }
 input, select { font: inherit; padding: 0.4rem; max-width: 100%; }
 button { font: inherit; margin-top: 1rem; padding: 0.4rem 1rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #ddd; }
 .setup-banner { border-left: 4px solid #8a5a00; padding-left: 0.75rem; }
+.u-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.conflict { border-left: 4px solid #8a5a00; padding-left: 0.75rem; }
+.c-line { border-top: 1px solid #ddd; margin-top: 1rem; }
+.step-nav { display: flex; gap: 1rem; list-style: none; padding: 0; }

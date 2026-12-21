@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,6 +32,7 @@ from co2platform.platform.db_roles import APP_ALIAS
 from co2platform.platform.errors import Conflict, NotFound, ValidationFailed
 from co2platform.platform.locks import lock_calc_inputs_shared
 from co2platform.suppliers.fields import (
+    LINE_FORM,
     LINES_MAX,
     TEXTS,
     Finding,
@@ -41,6 +43,7 @@ from co2platform.suppliers.fields import (
     clean_share,
     clean_site,
     line_errors,
+    line_field,
     plain,
     raw_errors,
 )
@@ -74,8 +77,9 @@ STEP_FIELDS: Final[Mapping[str, tuple[str, ...]]] = {
     "path": ("entry_path",),
     "share": ("part_output", "units_per_year"),
     "materials": (),
-    "summary": (),
+    "summary": ("entry_path", "part_output", "units_per_year"),
 }
+LINE_FIELDS: Final[Mapping[str, str]] = {form: stored for stored, form in LINE_FORM.items()}
 ACTION: Final = re.compile(
     r"(next|save_draft)|line_(save|delete):([0-9]{1,4})|line_add:material:([0-9]{1,4})"
 )
@@ -175,7 +179,7 @@ def steps_of(path: str) -> tuple[str, ...]:
 
 def start_page(actor: Actor, request_id: uuid.UUID) -> StartPage:
     """03 E.1 Nr. 1, 4 and 5 for one request: header, site year state and the parts."""
-    authorize(actor, "RZ-48")
+    authorize(actor, "RZ-40")
     with acting_as(actor):
         request = _request(request_id)
         items = list(
@@ -201,6 +205,41 @@ def start_page(actor: Actor, request_id: uuid.UUID) -> StartPage:
     )
     due = request.due_date.strftime("%d.%m.%Y")
     return StartPage(request.pk, request.data_year, due, request.message, site, rows)
+
+
+@dataclass(frozen=True, slots=True)
+class RequestRow:
+    request_id: uuid.UUID
+    data_year: int
+    due_date: str
+    status: str
+    items: int
+
+
+REQUEST_STATUS: Final[Mapping[str, str]] = {
+    "open": "offen",
+    "closed": "abgeschlossen",
+    "cancelled": "zurückgezogen",
+}
+
+
+def request_list(actor: Actor) -> tuple[RequestRow, ...]:
+    """RZ-40: the requests of the own organization (RLS), newest data year first."""
+    authorize(actor, "RZ-40")
+    with acting_as(actor):
+        requests = list(DataRequest.objects.order_by("-data_year", "created_at"))
+        items = DataRequestItem.objects.filter(cancelled_at=None)
+        counts = Counter(items.values_list("data_request_id", flat=True))
+    return tuple(
+        RequestRow(
+            r.pk,
+            r.data_year,
+            r.due_date.strftime("%d.%m.%Y"),
+            REQUEST_STATUS.get(r.status, r.status),
+            counts[r.pk],
+        )
+        for r in requests
+    )
 
 
 def site_year_page(actor: Actor, request_id: uuid.UUID) -> SiteYearPage:
@@ -370,16 +409,16 @@ def _apply(
     request: DataRequest,
     item: DataRequestItem,
 ) -> tuple[dict[str, object], str | None, tuple[str, ...]]:
-    if step == "path" and values.get("entry_path", ""):
+    if "entry_path" in STEP_FIELDS[step] and values.get("entry_path", ""):
         clean_path(values)  # the CHECK of the draft and the column length are no input check
     content = {**content, **{f: values.get(f, "") for f in STEP_FIELDS[step] if f in values}}
     lines = [dict(line) for line in _lines(content)]
     if step == "materials":
         for line in lines:
             line_id = line["line_id"]
-            for form, stored in (("material", "material"), ("input_mass_kg", "mass_kg_per_unit")):
-                if f"{form}-{line_id}" in values:
-                    line[stored] = values[f"{form}-{line_id}"]
+            for form, stored in LINE_FIELDS.items():
+                if line_field(int(str(line_id)), form) in values:
+                    line[stored] = values[line_field(int(str(line_id)), form)]
     hints: tuple[str, ...] = ()
     next_step: str | None = None
     action, line_action, line_id, add_id = found[1], found[2], found[3], found[4]
@@ -510,7 +549,8 @@ def _store(
     step: str,
 ) -> int:
     path = str(content.get("entry_path", "")) or None
-    position = steps_of(path or "").index(step) + 1 if step in steps_of(path or "") else 1
+    steps = steps_of(path or "")
+    position = steps.index(step) + 1 if step in steps else len(steps)
     dataset_id = None if draft is None else draft.dataset_id
     if path is not None and dataset_id is None:
         dataset_id = _dataset(actor, item)

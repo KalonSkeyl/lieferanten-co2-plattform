@@ -227,8 +227,8 @@ def test_k82_02_the_check_reports_every_group_with_its_step() -> None:
     )
     assert [(f.step, f.field) for f in found] == [
         ("share", "units_per_year"),
-        ("materials", "material-2"),
-        ("materials", "input_mass_kg-2"),
+        ("materials", "line-2-material_key"),
+        ("materials", "line-2-input_mass_kg"),
     ]
     assert not any(f.warning for f in found)
 

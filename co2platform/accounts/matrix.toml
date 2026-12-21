@@ -179,3 +179,8 @@ supplier_member = ["ORG"]
 title = "Standort-Jahres-Datensatz per Formular anlegen oder ändern"
 supplier_admin = ["ORG"]
 supplier_member = ["ORG"]
+
+[rows.RZ-40]
+title = "Datenanfrage mit Positionen und Status auflisten, ansehen"
+supplier_admin = ["ORG", "FLD"]
+supplier_member = ["ORG", "FLD"]

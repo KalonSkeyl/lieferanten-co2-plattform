@@ -1,0 +1,16 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if form.errors or refusal %}Fehler: {% endif %}Standortangaben {{ page.data_year }}{% endblock %}
+{% block content %}
+<h1>Standortangaben {{ page.data_year }}</h1>
+{% if refusal %}<div class="form-errors" id="conflict"><p>{{ refusal }}</p></div>{% endif %}
+<p>Geben Sie fertige Werte für den ganzen Standort an. Die gesamte Produktionsmenge muss sich auf denselben Standort beziehen.</p>
+<form method="post" action="{% url 'suppliers:site-year' page.request_id %}" novalidate>
+{% csrf_token %}
+{% include "platform/_form_errors.html" %}
+{{ form.lock_version }}
+{% for field in form.visible_fields %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>
+{{ field }}
+{% endfor %}
+<button type="submit" id="site-year-save">Standortangaben speichern</button>
+</form>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "platform/base.html" %}
+{% block title %}Datenanfrage {{ page.data_year }}{% endblock %}
+{% block content %}
+<h1>Datenanfrage {{ page.data_year }}</h1>
+<p>CO2-Angaben für {{ page.rows|length }} Teil{{ page.rows|length|pluralize:"e" }}, Datenjahr {{ page.data_year }}. Frist: {{ page.due_date }}.</p>
+{% if page.message %}<p id="request-message">{{ page.message }}</p>{% endif %}
+<h2>Standortangaben {{ page.data_year }}</h2>
+<p>{% if page.site_saved %}gespeichert · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Ändern</a>{% else %}nicht erfasst · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Erfassen</a>{% endif %}</p>
+<h2>Teileliste</h2>
+<table id="parts">
+<thead><tr><th scope="col">Teilenummer</th><th scope="col">Ihre Teilenummer</th><th scope="col">Bezeichnung</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
+<tbody>
+{% for row in page.rows %}<tr><td>{{ row.part_no }}</td><td>{{ row.supplier_part_no }}</td><td>{{ row.name }}</td><td>{{ row.status }}</td><td><a href="{% url 'suppliers:entry-step' page.request_id row.item_id 'path' %}">Bearbeiten<span class="u-visually-hidden"> {{ row.part_no }}</span></a></td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endblock %}

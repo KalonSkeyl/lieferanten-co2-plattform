@@ -1,0 +1,13 @@
+{% extends "platform/base.html" %}
+{% block title %}Ihre Datenanfragen{% endblock %}
+{% block content %}
+<h1>Ihre Datenanfragen</h1>
+<table id="requests">
+<thead><tr><th scope="col">Datenjahr</th><th scope="col">Frist</th><th scope="col">Status</th><th scope="col">Teile</th></tr></thead>
+<tbody>
+{% for row in rows %}<tr><td><a href="{% url 'suppliers:request-start' row.request_id %}">Datenanfrage {{ row.data_year }}</a></td><td>{{ row.due_date }}</td><td>{{ row.status }}</td><td>{{ row.items }}</td></tr>
+{% empty %}<tr><td colspan="4">Noch keine Anfrage.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endblock %}

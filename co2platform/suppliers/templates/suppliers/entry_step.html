@@ -1,0 +1,12 @@
+{% extends "platform/base.html" %}
+{% block title %}{{ view.title }} · {{ page.part_no }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'suppliers:request-start' page.request_id %}">Zur Teileliste</a></p>
+<h1>{{ page.part_no }}{% if page.supplier_part_no %} (Ihre Nummer: {{ page.supplier_part_no }}){% endif %} · {{ page.part_name }}</h1>
+<nav aria-label="Schritte"><ol class="step-nav">
+{% for name in page.steps %}<li><a href="{% url 'suppliers:entry-step' page.request_id page.item_id name %}"{% if name == page.step %} aria-current="step"{% endif %}>{{ forloop.counter }}</a></li>{% endfor %}
+</ol></nav>
+<form id="step-form" method="post" action="{{ request.path }}" novalidate hx-post="{{ request.path }}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop">
+{% include "suppliers/_entry_form.html" %}
+</form>
+{% endblock %}

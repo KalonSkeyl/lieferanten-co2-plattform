@@ -1,0 +1,48 @@
+{% if fragment %}<title>{{ view.title }} · {{ page.part_no }} – CO2-Plattform</title>{% endif %}
+{% csrf_token %}
+<button type="submit" id="step-default" name="action" value="next" class="u-visually-hidden" tabindex="-1" aria-hidden="true">Weiter</button>
+<input type="hidden" name="lock_version" value="{{ page.lock_version }}">
+<h2>{{ view.title }}</h2>
+{% if view.errors %}<div class="form-errors">{% for field, text in view.errors.items %}<p>{{ text }}</p>{% endfor %}</div>{% endif %}
+{% if view.refusal %}<div class="form-errors" id="refusal" role="alert"><p>{{ view.refusal }}</p></div>{% endif %}
+{% if view.findings %}<div class="findings" id="findings" role="alert"><ul>{% for f in view.findings %}<li>{% if f.warning %}Hinweis{% else %}Fehler{% endif %}: {{ f.text }} <a href="{% url 'suppliers:entry-step' page.request_id page.item_id f.step %}">Zum Schritt</a></li>{% endfor %}</ul></div>{% endif %}
+{% if view.conflict %}<div class="conflict" id="conflict"><p>Jemand hat diesen Entwurf inzwischen gespeichert. Die Felder zeigen jetzt diesen Stand.</p><h3>Ihre Eingaben</h3><ul>{% for text in view.conflict %}<li>{{ text }}</li>{% endfor %}</ul></div>{% endif %}
+{% if page.step == "path" %}
+<fieldset><legend>Wie liegen Ihnen die Angaben für dieses Teil vor?</legend>
+{% for value, label in view.path_choices %}<label for="id_entry_path_{{ value }}"><input type="radio" id="id_entry_path_{{ value }}" name="entry_path" value="{{ value }}"{% if view.values.entry_path == value %} checked{% endif %}{% if view.focus == "id_entry_path_"|add:value %} autofocus{% endif %}> {{ label }}</label>
+{% endfor %}</fieldset>
+{% elif page.step == "share" %}
+{% if page.site %}<p>Standortangaben {{ page.site.site_ref }} {{ page.data_year }}: gesamte Produktionsmenge {{ page.site.total_output }}.</p>{% endif %}
+{% if page.site.allocation_key.value != "units" %}<label for="id_part_output">Anteil eines {{ page.base_unit }}{% if page.part_mass %} (Teilgewicht laut Kunde: {{ page.part_mass }} kg){% endif %}</label>
+<input type="text" inputmode="decimal" id="id_part_output" name="part_output" value="{{ view.values.part_output }}"{% if view.focus == "id_part_output" %} autofocus{% endif %}>{% endif %}
+<label for="id_units_per_year">Jahresmenge dieses Teils an alle Kunden (freiwillig){% if page.units_hint %}; davon an Ihren Kunden geliefert: {{ page.units_hint }}{% endif %}</label>
+<input type="text" inputmode="decimal" id="id_units_per_year" name="units_per_year" value="{{ view.values.units_per_year }}"{% if view.focus == "id_units_per_year" %} autofocus{% endif %}>
+{% elif page.step == "materials" %}
+{% for line in view.lines %}<div class="c-line" id="line-{{ line.line_id }}" role="group" aria-labelledby="line-{{ line.line_id }}-title" tabindex="-1">
+<h3 id="line-{{ line.line_id }}-title">Zeile {{ line.n }} · Werkstoff</h3>
+<label for="id_line-{{ line.line_id }}-material_key">Werkstoff<span class="u-visually-hidden">, Zeile {{ line.n }}</span></label>
+{% if line.material_error %}<p id="id_line-{{ line.line_id }}-material_key_error">{{ line.material_error }}</p>{% endif %}
+<select id="id_line-{{ line.line_id }}-material_key" name="line-{{ line.line_id }}-material_key"{% if line.material_error %} aria-invalid="true"{% endif %}{% if view.focus == line.material_id %} autofocus{% endif %}>
+<option value="">Bitte wählen</option>
+{% for key, name in page.materials %}<option value="{{ key }}"{% if key == line.material %} selected{% endif %}>{{ name }}</option>
+{% endfor %}</select>
+<label for="id_line-{{ line.line_id }}-input_mass_kg">Einsatzmasse in kg je {{ page.base_unit }}<span class="u-visually-hidden">, Zeile {{ line.n }}</span></label>
+{% if line.mass_error %}<p id="id_line-{{ line.line_id }}-input_mass_kg_error">{{ line.mass_error }}</p>{% endif %}
+<input type="text" inputmode="decimal" id="id_line-{{ line.line_id }}-input_mass_kg" name="line-{{ line.line_id }}-input_mass_kg" value="{{ line.mass }}"{% if line.mass_error %} aria-invalid="true"{% endif %}{% if view.focus == line.mass_id %} autofocus{% endif %}>
+<button type="submit" id="line-{{ line.line_id }}-save" name="action" value="line_save:{{ line.line_id }}">Zeile speichern<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
+<button type="submit" id="line-{{ line.line_id }}-delete" name="action" value="line_delete:{{ line.line_id }}">Zeile löschen<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
+</div>
+{% endfor %}
+<button type="submit" id="line-add-material" name="action" value="line_add:material:{{ page.next_line_id }}"{% if view.focus == "line-add-material" %} autofocus{% endif %}>Werkstoff hinzufügen</button>
+{% else %}
+<dl id="summary">
+<dt>Lieferweg</dt><dd>{{ view.path_label }}</dd>
+{% if view.values.part_output %}<dt>Anteil eines {{ page.base_unit }}</dt><dd>{{ view.values.part_output }}</dd>{% endif %}
+<dt>Jahresmenge</dt><dd>{{ view.values.units_per_year|default:"nicht angegeben" }}</dd>
+{% for line in view.lines %}<dt>Zeile {{ line.n }}</dt><dd>{{ line.material_name }}, {{ line.mass }} kg je {{ page.base_unit }}</dd>
+{% endfor %}
+</dl>
+<p>Einreichen kommt mit dem nächsten Ausbau; Ihre Angaben bleiben als Entwurf gespeichert.</p>
+{% endif %}
+<button type="submit" id="step-next" name="action" value="next"{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
+<button type="submit" id="step-save" name="action" value="save_draft">Zwischenspeichern</button>

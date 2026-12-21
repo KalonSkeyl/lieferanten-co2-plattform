@@ -77,7 +77,7 @@ TEXTS: Final[Mapping[str, str]] = {
 
 
 LINE_FORM: Final[Mapping[str, str]] = {
-    "material": "material",
+    "material": "material_key",
     "mass_kg_per_unit": "input_mass_kg",
 }
 
@@ -270,14 +270,21 @@ def clean_line(values: Mapping[str, str], *, materials: Collection[str]) -> tupl
     return material, mass
 
 
+def line_field(line_id: int, form: str) -> str:
+    """Form name of a line field (07 2.3): `line-<line_id>-material_key` and so on."""
+    return f"line-{line_id}-{form}"
+
+
 def line_errors(
     line_id: int, values: Mapping[str, str], *, materials: Collection[str]
 ) -> dict[str, str]:
-    """The errors of one line under the form field names (`material-3`, `input_mass_kg-3`)."""
+    """The errors of one line under the form field names (`line-3-material_key`)."""
     try:
         clean_line(values, materials=materials)
     except ValidationFailed as error:
-        return {f"{LINE_FORM[name]}-{line_id}": text for name, text in error.violations.items()}
+        return {
+            line_field(line_id, LINE_FORM[name]): text for name, text in error.violations.items()
+        }
     return {}
 
 
