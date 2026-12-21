@@ -32,6 +32,8 @@ CONDITIONS: Final = frozenset(
         "ORG",
         "FROM",
         "OWNSTG",
+        "FSDRAFT",
+        "FSPUB",
         "NEXP",
         "NSELF",
         "LAST",

@@ -1,0 +1,17 @@
+{% extends "platform/base.html" %}
+{% block title %}Faktorsätze{% endblock %}
+{% block content %}
+<h1>Faktorsätze</h1>
+<p><a href="{% url 'factors:factors' %}">Faktor-Datenbank</a>{% if sets.may_load_seed %} · <a href="{% url 'factors:seed' %}">Mitgelieferten Seed laden</a> · <a href="{% url 'factors:import-upload' %}">Faktoren importieren</a>{% endif %}</p>
+{% if sets.rows %}
+<table id="set-list">
+<thead><tr><th scope="col">Kennung</th><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Einträge</th><th scope="col">Aktion</th></tr></thead>
+<tbody>
+{% for row in sets.rows %}<tr><td>{{ row.factor_set_id }}</td><td>{{ row.version }}</td><td>{{ row.status_label }}{% if row.active %}, aktiv{% endif %}</td><td>{{ row.entries }}</td><td>{% if row.may_publish %}<form method="post" action="{% url 'factors:set-publish' row.id %}">{% csrf_token %}<button type="submit" id="publish-{{ row.factor_set_id }}">Veröffentlichen</button></form>{% endif %}{% if row.may_activate %}<a href="{% url 'factors:set-activate' row.id %}" id="activate-{{ row.factor_set_id }}">Aktivieren</a>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Noch kein Faktorsatz angelegt.</p>
+{% endif %}
+{% endblock %}

@@ -35,3 +35,4 @@ FACTOR_IMPORT_MAX_BYTES: Final = 2_000_000
 FACTOR_IMPORT_MAX_ROWS: Final = 5_000
 IMPORT_PREVIEW_TTL: Final = timedelta(minutes=60)
 LOCK_TIMEOUT_IMPORT: Final = timedelta(seconds=30)
+FACTOR_LIST_MAX: Final = 500

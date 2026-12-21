@@ -89,3 +89,21 @@ operator_admin = []
 [rows.RZ-112]
 title = "Einrichtung: Checkliste ansehen"
 operator_admin = []
+
+[rows.RZ-78]
+title = "Emissionsfaktoren auflisten, ansehen"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-80]
+title = "Faktorsätze auflisten, ansehen"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-96]
+title = "Faktorsatz veröffentlichen"
+operator_admin = ["FSDRAFT"]
+
+[rows.RZ-82]
+title = "Faktorsatz als aktiv festlegen"
+operator_admin = ["FSPUB"]

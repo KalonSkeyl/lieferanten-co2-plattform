@@ -97,6 +97,12 @@ def current_config() -> Configuration | None:
     return Configuration.objects.order_by("-version").first()
 
 
+def default_country() -> str:
+    """Country of own production (03 PR-A); the column default DE before the first version."""
+    config = current_config()
+    return "DE" if config is None else config.default_country
+
+
 def _required(name: str) -> str:
     return TEXTS["VAL_REQUIRED"].format(label=LABELS[name])
 

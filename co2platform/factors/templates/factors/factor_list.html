@@ -1,0 +1,18 @@
+{% extends "platform/base.html" %}
+{% block title %}Faktor-Datenbank{% endblock %}
+{% block content %}
+<h1>Faktor-Datenbank</h1>
+<p><a href="{% url 'factors:import-upload' %}">Faktoren importieren</a> · <a href="{% url 'factors:sets' %}">Faktorsätze</a></p>
+{% if factors.rows %}
+<table id="factor-list">
+<thead><tr><th scope="col">Faktor</th><th scope="col">Aktivität</th><th scope="col">Region</th><th scope="col">Wert (kg CO2e je Einheit)</th><th scope="col">Faktorjahr</th><th scope="col">Quelle und Version</th><th scope="col">Lizenzvermerk</th></tr></thead>
+<tbody>
+{% for row in factors.rows %}<tr><td>{{ row.factor_id }}</td><td>{{ row.activity_key }}</td><td>{{ row.region }}</td><td>{{ row.value }} je {{ row.unit }}</td><td>{{ row.factor_year|default:"unbekannt" }}</td><td><a href="{{ row.source_url }}" rel="noopener noreferrer">{{ row.source }}</a></td><td>{{ row.licence }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Noch keine Faktoren geladen.</p>
+{% endif %}
+{% if factors.truncated %}<p>Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
+{% endblock %}

@@ -8,6 +8,15 @@ from co2platform.factors import views
 
 app_name = "factors"
 urlpatterns: list[URLPattern] = [
+    path("operator/factors/", views.factor_overview, name="factors"),
+    path("operator/factor-sets/", views.set_overview, name="sets"),
+    path("operator/factor-sets/seed/", views.seed, name="seed"),
+    path("operator/factor-sets/<uuid:version_id>/publish/", views.set_publish, name="set-publish"),
+    path(
+        "operator/factor-sets/<uuid:version_id>/activate/",
+        views.set_activate,
+        name="set-activate",
+    ),
     path("operator/factors/imports/", views.import_upload, name="import-upload"),
     path("operator/factors/imports/<uuid:import_id>/", views.import_detail, name="import"),
     path(

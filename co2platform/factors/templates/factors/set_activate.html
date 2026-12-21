@@ -1,0 +1,15 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if error %}Fehler: {% endif %}Faktorsatz aktivieren{% endblock %}
+{% block content %}
+<h1>Faktorsatz aktivieren</h1>
+<p id="activate-dialog">{{ page.dialog }}</p>
+<form method="post" action="{% url 'factors:set-activate' page.id %}" novalidate>
+{% csrf_token %}
+{% if error %}<div class="form-errors"><p><a href="#id_hints_checked">Hinweise geprüft</a>: {{ error }}</p></div>{% endif %}
+{% if page.hints %}
+<ul id="activate-hints">{% for hint in page.hints %}<li>{{ hint }}</li>{% endfor %}</ul>
+<p><input type="checkbox" name="hints_checked" id="id_hints_checked"> <label for="id_hints_checked">Hinweise geprüft</label></p>
+{% endif %}
+<button type="submit" id="activate-confirm">Aktivieren</button>
+</form>
+{% endblock %}
