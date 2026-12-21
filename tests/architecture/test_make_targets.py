@@ -41,6 +41,16 @@ TARGET = re.compile(r"^([a-z][a-z0-9-]*):", re.MULTILINE)
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)", re.MULTILINE)
 PINNED = re.compile(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}")
 DB_UP = "docker compose up -d --wait db"
+README_TARGET = re.compile(r"`make ([a-z][a-z0-9-]*)`|^    make ([a-z][a-z0-9-]*)$", re.MULTILINE)
+README_HEADINGS = [
+    "Prerequisites",
+    "Quick start",
+    "Checks",
+    "Everyday commands",
+    "Structure",
+    "Database roles",
+    "Known limitations",
+]
 
 
 def dry_run(target: str, *, ci: bool, variables: Sequence[str] = ()) -> str:
@@ -204,3 +214,38 @@ def test_mailpit_runs_only_under_its_compose_profile() -> None:
     assert "mailpit" not in dry_run("up", ci=False)
     assert "docker compose --profile mail up -d --wait mailpit" in dry_run("mail-up", ci=False)
     assert "docker compose --profile mail stop" in dry_run("down", ci=False)
+
+
+def test_the_readme_names_only_existing_targets_and_has_the_p11_sections() -> None:
+    """Plan P11 T4: quick start, checks, structure, known limitations and the license note; every
+    make target the README names exists."""
+    readme = read("README.md")
+    named = {first or second for first, second in README_TARGET.findall(readme)}
+    assert named <= TARGETS
+    assert {"setup", "mail-up", "seed-demo", "run", "check-all", "e2e-setup", "e2e"} <= named
+    assert re.findall(r"^## (.+)$", readme, re.MULTILINE) == README_HEADINGS
+    assert readme.endswith(
+        "License: not yet decided; all rights reserved until a license file is added.\n"
+    )
+
+
+def test_the_readme_states_what_a_stopped_seed_demo_and_the_export_limits_mean() -> None:
+    """K89-01 to K89-03: the quick start names the mail server and its inbox and says what a
+    stop of seed-demo means; the limits name the export block, the only mail and the schema
+    copy."""
+    readme = read("README.md")
+    quick_start = readme.split("## Quick start")[1].split("\n## ")[0]
+    for phrase in (
+        "make mail-up",
+        "http://127.0.0.1:8025",
+        "stops if the mail server is not reachable",
+        "half demo",
+    ):
+        assert phrase in quick_start, phrase
+    limits = readme.split("## Known limitations")[1]
+    for phrase in (
+        "blocks every product without own manufacturing",
+        "no mail except the invitation",
+        "copy of the PACT OpenAPI file that is not in the repository",
+    ):
+        assert phrase in limits, phrase

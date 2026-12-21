@@ -11,30 +11,102 @@ Stack: Python 3.14, Django 6.1, htmx, PostgreSQL 18.
 - GNU Make
 - git
 
-## Setup
+## Quick start
 
     make setup
+    make mail-up
+    make seed-demo
+    make run
 
-`make setup` installs the locked dependencies, creates `secrets/` and `.env`, starts the
-database container and applies the migrations as the owner role. `tools/make_env.py` only lists
-the files it would create unless it is called with `--write`, and it never overwrites existing
-files; `--build-secrets` writes throwaway secrets for `make deploy-check` to `build/secrets/`.
+1. `make setup` installs the locked dependencies, creates `secrets/` and `.env`, starts the
+   database container and applies the migrations as the owner role.
+2. `make mail-up` starts Mailpit, the local mail server; its inbox is at http://127.0.0.1:8025.
+3. `make seed-demo` fills the empty development database with the demo: the operator
+   "Beispiel Maschinenbau GmbH" with its company data, the active seed factor set, one ERP
+   import (product PG-4711 with four purchased parts and three suppliers), a data request to
+   Stahl S GmbH with one submitted and approved dataset, own manufacturing of PG-4711, one
+   product run and one Scope 3 run. It refuses a platform that already has an operator, does
+   not run with `APP_ENV=production` and stops if the mail server is not reachable (start
+   `make mail-up` first); in all three cases it changes nothing. Start again with
+   `make db-reset` and `make setup`. If it stops after the operator was created, it says so:
+   that is a half demo, and `make db-reset`, `make setup` and `make seed-demo` start it again.
+4. `seed-demo` creates no password and prints no link. It invites `admin@example.test`
+   (operator administrator) and `stahl@example.test` (administrator of Stahl S GmbH); open the
+   invitation mail in Mailpit, set a password and log in at http://127.0.0.1:8000/account/login/.
+5. `make run` serves the application at http://127.0.0.1:8000 until you stop it with Ctrl+C.
 
-## Everyday commands
+What you see as operator: "Übersicht" (`/operator/dashboard/`) with Scope 3 of 123,097 t CO2e,
+a supplier data share of 48,4 % and PG-4711 with a PCF of 59,13 kg CO2e per piece; the target
+tracking of the top suppliers; the Scope 3 report as page and CSV (`/operator/reports/scope3/`);
+on the run page of PG-4711 the link "Exportieren (PACT-Datenmodell 3.0.3)" to the preview and
+the JSON file. As supplier you see the data request and the approved part.
+
+Stop the containers with `make down` when you are done.
+
+## Checks
 
 | Command | Purpose |
 |---|---|
 | `make check` | format check, lint, type check, import contracts, tests |
 | `make check-all` | `make check` plus dependency audit, secret scan, migration check, deploy check |
-| `make up` / `make down` | start / stop the database container |
+| `make e2e-setup` | install Chromium for Playwright (once) |
+| `make e2e` | browser tests with Playwright and Chromium |
+
+`tools/make_env.py` only lists the files it would create unless it is called with `--write`, and
+it never overwrites existing files; `--build-secrets` writes throwaway secrets for
+`make deploy-check` to `build/secrets/`.
+
+## Everyday commands
+
+| Command | Purpose |
+|---|---|
+| `make up` / `make down` | start the database container / stop it and Mailpit |
 | `make migrate` | apply migrations as `co2p_migrator` |
+| `make bootstrap` | create only the operator and invite its first administrator (no demo data) |
+| `make seed-demo` | demo data on an empty platform (see Quick start) |
 | `make db-reset` | delete the local database volume after confirmation |
 
 The database container runs only while needed; stop it with `make down`.
+
+## Structure
+
+The Django project `co2platform` has one app per module, in layers from top to bottom:
+`reporting` (dashboard, target tracking, Scope 3 report, PACT export), `runs` (product and
+Scope 3 runs, results, `seed_demo`), `suppliers` (data requests, supplier entry by form and CSV,
+review, own manufacturing, demo generator), `erp` (parts, bills of materials, purchases and
+suppliers from ERP files), `factors` (emission factors, factor sets, material catalogue),
+`accounts` (organizations, users, invitations, setup, rights matrix) and `audit`; below them
+`platform` (database context, row-level security, locks, errors, mail) and `calc`, the pure
+calculation core without Django. A layer imports only from layers below it, and only the owning
+app imports its models; `make lint-imports` checks both.
 
 ## Database roles
 
 The application and every test connect as `co2p_app`, which owns no database object and is
 subject to row-level security. Migrations run as `co2p_migrator`, the owner of the schema.
+
+## Known limitations
+
+- The demo is small (one product, four purchased parts, three suppliers); the platform has not
+  been measured with the planned size of 150 suppliers and 3,000 parts.
+- Suppliers enter data only as site totals with material inputs or as trade goods; there is no
+  way to enter a supplier PCF, so the primary data share (PACT) of the demo stays 0 %.
+- One open data request per supplier and year; no mail except the invitation.
+- Own manufacturing is a single value per product, set by a service (`seed_demo` does it); there
+  is no page for it. The PACT export blocks every product without own manufacturing, so a
+  product created through the pages cannot be exported; only the demo product can.
+- The PACT export holds one footprint per file, checks the schema with a hand-written check
+  against a copy of the PACT OpenAPI file that is not in the repository, and uses a fixed
+  platform default for excluded emissions (5 %) and missing processing (2 %).
+- Report and PACT files are rebuilt from the stored run on every download; only the export
+  protocol (and for PACT the checksum) is stored.
+- The report CSV uses the export form with a decimal point; a German Excel may read some figures
+  as dates (not checked).
+- Runs are calculated one product at a time ("calculate all" is missing); there is no filter,
+  no paging and no comparison of two runs.
+- No study with test persons: the 30-minute entry goal, use without training and the SUS score
+  are not measured.
+- The seed emission factors are a small subset; see `NOTICE-factors.md` for sources and open
+  points of their terms of use.
 
 License: not yet decided; all rights reserved until a license file is added.
