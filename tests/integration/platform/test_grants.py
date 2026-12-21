@@ -52,7 +52,37 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "erp_supplier_version": APPEND,
     "erp_supplier_number": APPEND,
     "erp_import_log": APPEND,
+    "suppliers_data_request": READ_WRITE,
+    "suppliers_data_request_item": frozenset({"SELECT", "INSERT", "DELETE"}),
+    "suppliers_dataset": APPEND,
+    "suppliers_dataset_draft": frozenset({"SELECT", "INSERT", "UPDATE", "DELETE"}),
+    "suppliers_dataset_revocation": APPEND,
+    "suppliers_dataset_version": APPEND,
+    "suppliers_version_line": APPEND,
+    "suppliers_site_year": frozenset({"SELECT", "INSERT", "DELETE"}),
+    "suppliers_site_year_version": APPEND,
     **PROBE_GRANTS,
+}
+# Column rights of 04 (column `rechte`, "U (…)") on tables without UPDATE on the whole table.
+COLUMN_GRANTS: dict[str, frozenset[str]] = {
+    "suppliers_data_request_item": frozenset(
+        {
+            "cancelled_at",
+            "cancelled_reason",
+            "draft_open",
+            "item_units_hint",
+            "supplied_parts",
+            "part_no",
+            "name",
+            "base_unit",
+            "kg_per_base_unit",
+            "material_key",
+            "supplier_part_no",
+        }
+    ),
+    "suppliers_dataset": frozenset({"first_submitted_at", "lock_anchor"}),
+    "suppliers_dataset_version": frozenset({"changes_requested_at", "approved_at", "retracted_at"}),
+    "suppliers_site_year": frozenset({"content", "lock_version", "updated_at", "updated_by_id"}),
 }
 CHECKED_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 
@@ -94,8 +124,18 @@ def test_app_role_has_exactly_the_expected_privileges(table: str) -> None:
 
 def test_no_column_update_without_table_update() -> None:
     for table, privileges in EXPECTED_GRANTS.items():
-        if "UPDATE" not in privileges and table not in COLUMN_UPDATES:
+        if "UPDATE" not in privileges and table not in {*COLUMN_UPDATES, *COLUMN_GRANTS}:
             assert not has_privilege("any_column", table, "UPDATE"), table
+
+
+@pytest.mark.parametrize("table", sorted(COLUMN_GRANTS))
+def test_column_updates_are_exactly_those_of_the_spec(table: str) -> None:
+    found = rows(
+        "SELECT column_name FROM information_schema.column_privileges"
+        " WHERE grantee = %s AND table_name = %s AND privilege_type = 'UPDATE'",
+        [APP_ROLE, table],
+    )
+    assert {str(name) for (name,) in found} == COLUMN_GRANTS[table]
 
 
 def test_insert_only_tables_have_neither_update_nor_delete() -> None:

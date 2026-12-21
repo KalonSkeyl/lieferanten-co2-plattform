@@ -26,6 +26,11 @@ _STAMP_RESET: Final = cast(Mapping[tuple[str, str], str], datamodel.STAMP_RESET)
 _HELPERS: Final = cast(Sequence[tuple[str, str, str, str, str]], datamodel.HELPERS)
 _GUARDS: Final = cast(Sequence[tuple[str, str, str, str, str, str]], datamodel.GUARDS)
 _GUARD_TRIGGER: Final = cast(Mapping[str, str], datamodel.GUARD_TRIGGER)
+_GROUP_CHECKS: Final = cast(
+    Mapping[str, Sequence[str]],
+    {"DS": datamodel.GDS_CHECKS, "LINE": datamodel.GLINE_CHECKS, "SITE": datamodel.GSITE_CHECKS},
+)
+_GROUP_CHECK: Final = re.compile(r"G-(DS|LINE|SITE)-Prüfungen ")
 
 SEARCH_PATH: Final = "pg_catalog, public, pg_temp"
 SEARCH_PATH_CONFIG: Final = f"search_path={SEARCH_PATH}"
@@ -204,10 +209,20 @@ def short_name(table: str) -> str:
     return _SHORT_NAMES.get(table, table.lower().replace("-", ""))
 
 
+def _expanded_checks(table: str) -> list[str]:
+    """The CHECK list of a table with the group placeholders (`G-DS-Prüfungen …`) replaced by
+    the checks of the column group (04 3.1)."""
+    result: list[str] = []
+    for check in _TABLES[table]["checks"]:
+        group = _GROUP_CHECK.match(check)
+        result.extend(_GROUP_CHECKS[group.group(1)] if group else [check])
+    return result
+
+
 def check_constraints(table: str) -> list[tuple[str, str]]:
     """(name, condition) of every CHECK constraint, named `<short>_<hash8>_check` (04 1.3)."""
     return [
-        (f"{short_name(table)}_{_hash8(check)}_check", check) for check in _TABLES[table]["checks"]
+        (f"{short_name(table)}_{_hash8(check)}_check", check) for check in _expanded_checks(table)
     ]
 
 
@@ -405,17 +420,64 @@ def _guards_of(names: Sequence[str]) -> list[tuple[str, str, str, str, str, str]
     return [guard for guard in _GUARDS if guard[1] in wanted and guard[2] in _GUARD_RETURN]
 
 
+def _child_query(macro: str, argument: str) -> str:
+    """CNT(t.fk [WHERE …]) count, ONE(t.fk, column) smallest and MAX(t.fk, column) largest value
+    of the child rows `c` of `x` (macros of 04 4.7)."""
+    if macro == "CNT":
+        reference, _, condition = argument.partition(" WHERE ")
+        selected = "count(*)"
+    else:
+        reference, _, column = argument.partition(", ")
+        selected = f"{'min' if macro == 'ONE' else 'max'}(c.{column})"
+        condition = ""
+    table, _, key = reference.partition(".")
+    extra = f" AND ({condition})" if condition else ""
+    return f"(SELECT {selected} FROM public.{table} c WHERE c.{key} = x.id{extra})"  # noqa: S608 - spec text, no input
+
+
+def _closing(text: str, start: int) -> int:
+    """Index of the bracket that closes the one opened just before `start`."""
+    depth = 0
+    for index in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[index], 0)
+        if depth < 0:
+            return index
+    raise ValueError(f"unbalanced macro in {text!r}")
+
+
+def expand_macros(expression: str) -> str:
+    """The expression of a helper with every macro replaced by its subquery."""
+    while match := _MACRO.search(expression):
+        end = _closing(expression, match.end())
+        query = _child_query(match.group(1), expression[match.end() : end])
+        expression = expression[: match.start()] + query + expression[end + 1 :]
+    return expression
+
+
+def _called_helpers(names: Sequence[str]) -> set[str]:
+    """Helpers the guards of the tables call, with the helpers those helpers call (04 4.7)."""
+    expressions = {name: expression for name, _returns, _table, expression, _ in _HELPERS}
+    todo = [name for guard in _guards_of(names) for name in _HELPER_CALL.findall(guard[3])]
+    called: set[str] = set()
+    while todo:
+        name = todo.pop()
+        if name in called or name not in expressions:
+            continue
+        called.add(name)
+        todo.extend(_HELPER_CALL.findall(expressions[name]))
+    return called
+
+
 def helper_functions_of(names: Sequence[str]) -> list[Function]:
-    """Helpers of 04 4.7 that the row guards of the tables call; one row `x`, no RLS, no lock."""
-    called = {name for guard in _guards_of(names) for name in _HELPER_CALL.findall(guard[3])}
+    """Helpers of 04 4.7 that the row guards of the tables call, in spec order (a helper comes
+    after the helpers it calls); one row `x`, its children `c`, no RLS, no lock."""
+    called = _called_helpers(names)
     result: list[Function] = []
     for name, returns, table, expression, scope in _HELPERS:
         if name not in called:
             continue
-        if _MACRO.search(expression):
-            raise ValueError(f"{name}: helpers with CNT, ONE or MAX are not generated yet")
         where = f" AND {datamodel.ORG_FILTER}" if scope == "org" else ""
-        body = f" SELECT {expression} FROM public.{table} x WHERE x.id = p{where} "  # noqa: S608 - spec text, no input
+        body = f" SELECT {expand_macros(expression)} FROM public.{table} x WHERE x.id = p{where} "  # noqa: S608 - spec text, no input
         result.append(Function(name, returns, "sql", False, body, argument=True))
     return result
 

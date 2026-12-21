@@ -350,8 +350,8 @@ def statements(operation: migrations.RunSQL) -> tuple[list[str], list[str]]:
 
 
 def creating_migration_checks(table: str) -> list[tuple[list[str], list[str]]]:
-    """(sql, reverse_sql) of every RunSQL with ADD CONSTRAINT on `table` in the migration that
-    creates the table."""
+    """(sql, reverse_sql) of every RunSQL with ADD CONSTRAINT … CHECK on `table` in the migration
+    that creates the table; foreign keys from same_org_fk are not CHECK constraints."""
     model = next(m for m in apps.get_models() if m._meta.db_table == table)
     loader = MigrationLoader(None, ignore_no_migrations=True)
     found: list[tuple[list[str], list[str]]] = []
@@ -368,7 +368,7 @@ def creating_migration_checks(table: str) -> list[tuple[list[str], list[str]]]:
         for op in migration.operations:
             if isinstance(op, migrations.RunSQL):
                 forward, backward = statements(op)
-                if any(marker in statement for statement in forward):
+                if any(marker in s and " CHECK (" in s for s in forward):
                     found.append((forward, backward))
     return found
 
