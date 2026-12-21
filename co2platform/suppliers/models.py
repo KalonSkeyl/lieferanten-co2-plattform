@@ -646,3 +646,82 @@ class ReviewDecision(models.Model):
 
     def __str__(self) -> str:
         return f"suppliers_review_decision {self.id}"
+
+
+class AdditionalComponent(models.Model):
+    """Identity of an additional component of a product (05 2.11; Plan P10b D2: only the single
+    value of own manufacturing is entered so far)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    product = models.ForeignKey(
+        "erp.Product", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    component_id = models.CharField(max_length=20)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "suppliers_additional_component"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["product", "component_id"],
+                name="suppliers_additional_component_product_id_component_id_uniq",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.component_id
+
+
+class AdditionalComponentVersion(models.Model):
+    """Content of an additional component per version, append only (05 2.11, 04 pattern 4.1)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    additional_component = models.ForeignKey(
+        AdditionalComponent, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    version = models.IntegerField()
+    recorded_at = models.DateTimeField(default=timezone.now)
+    deleted = models.BooleanField(default=False)
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=17)
+    data_year = models.SmallIntegerField()
+    reference_period_start = models.DateField()
+    reference_period_end = models.DateField()
+    own_site_year_version = models.ForeignKey(
+        SiteYearVersion,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+    part_output = models.DecimalField(max_digits=19, decimal_places=6, null=True, blank=True)
+    units_per_year = models.DecimalField(max_digits=19, decimal_places=6, null=True, blank=True)
+    value_kgco2e_per_piece = models.DecimalField(
+        max_digits=13, decimal_places=6, null=True, blank=True
+    )
+    is_primary = models.BooleanField(null=True, blank=True)
+    dqr_technological = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    dqr_geographical = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    dqr_temporal = models.DecimalField(max_digits=5, decimal_places=4, null=True, blank=True)
+    gwp_basis = models.CharField(max_length=7, null=True, blank=True)  # noqa: DJ001
+    secondary_source_name = models.CharField(max_length=200, null=True, blank=True)  # noqa: DJ001
+    secondary_source_version = models.CharField(  # noqa: DJ001
+        max_length=200, null=True, blank=True
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+
+    class Meta:
+        db_table = "suppliers_additional_component_version"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["additional_component", "version"],
+                name="suppliers_additional_component_version_b907b002_uniq",
+            ),
+        )
+        indexes = (models.Index(fields=["own_site_year_version"], name="adcv_29aa3de3_idx"),)
+
+    def __str__(self) -> str:
+        return f"{self.name} v{self.version}"

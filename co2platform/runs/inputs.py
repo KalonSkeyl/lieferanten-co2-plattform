@@ -5,7 +5,7 @@ acting_as (operator)."""
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -19,7 +19,7 @@ from co2platform.calc.types import (
 )
 from co2platform.erp.calc_inputs import product_inputs, purchase_inputs, supplier_inputs
 from co2platform.factors.calc_inputs import factor_inputs
-from co2platform.suppliers.calc_inputs import DatasetInputs, dataset_inputs
+from co2platform.suppliers.calc_inputs import DatasetInputs, additional_inputs, dataset_inputs
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -76,13 +76,15 @@ def load_product_input(
     settings: Settings,
     run_year: int | None = None,
 ) -> LoadedInput | None:
-    """None if the product has no live version at the cutoff; `run_year` is B of the head."""
+    """None if the product has no live version at the cutoff; `run_year` is B of the head. The
+    additional components of the product come from suppliers (Plan P10b D2)."""
     erp = product_inputs(product_no, cutoff)
     if erp is None:
         return None
     master, datasets = _master(erp.parts, cutoff, factor_set_version_id)
+    product = replace(erp.product, additional=additional_inputs(product_no, cutoff))
     return LoadedInput(
-        inputs=ProductRunInput(product=erp.product, boms=erp.boms, master=master),
+        inputs=ProductRunInput(product=product, boms=erp.boms, master=master),
         params=run_parameters(cutoff, settings, run_year),
         dataset_version_ids=datasets.dataset_version_ids,
         site_year_version_ids=datasets.site_year_version_ids,

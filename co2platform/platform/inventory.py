@@ -79,6 +79,12 @@ RUN_RESULT_TABLES: Final = (
     "runs_scope3_result",
     "runs_supplier_rank",
 )
+# The additional components of a product; P10b enters only the single value of own
+# manufacturing (Plan P10b D2).
+ADDITIONAL_TABLES: Final = (
+    "suppliers_additional_component",
+    "suppliers_additional_component_version",
+)
 # The protocol of the report exports (Plan P10a); the PACT export protocol comes with P10b.
 REPORT_TABLES: Final = ("reporting_report_export",)
 RLS_TABLES: Final = frozenset(
@@ -94,6 +100,7 @@ RLS_TABLES: Final = frozenset(
         *RUN_TABLES,
         *RUN_RESULT_TABLES,
         *REPORT_TABLES,
+        *ADDITIONAL_TABLES,
     }
 )
 NO_RLS_TABLES: Final = DJANGO_TABLES | ACCOUNT_TABLES
@@ -114,6 +121,7 @@ LATER_SPEC_TABLES: Final = {
     "0011_runs": RUN_TABLES,
     "0012_run_results": RUN_RESULT_TABLES,
     "0013_reports": REPORT_TABLES,
+    "0014_additional_components": ADDITIONAL_TABLES,
 }
 
 # Tables that platform.locks.lock_rows may lock (06 7.3); co2p_app has UPDATE on each.

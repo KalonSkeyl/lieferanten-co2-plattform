@@ -64,6 +64,8 @@ EXPECTED_GRANTS: dict[str, frozenset[str]] = {
     "suppliers_version_line": APPEND,
     "suppliers_site_year": frozenset({"SELECT", "INSERT", "DELETE"}),
     "suppliers_site_year_version": APPEND,
+    "suppliers_additional_component": APPEND,
+    "suppliers_additional_component_version": APPEND,
     "runs_run": APPEND,
     "runs_run_event": APPEND,
     "runs_run_snapshot": APPEND,

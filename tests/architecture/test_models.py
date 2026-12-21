@@ -58,6 +58,8 @@ EXPECTED_TABLES = {
     "suppliers.VersionLine": "suppliers_version_line",
     "suppliers.SiteYear": "suppliers_site_year",
     "suppliers.SiteYearVersion": "suppliers_site_year_version",
+    "suppliers.AdditionalComponent": "suppliers_additional_component",
+    "suppliers.AdditionalComponentVersion": "suppliers_additional_component_version",
     "runs.Run": "runs_run",
     "runs.RunEvent": "runs_run_event",
     "runs.RunSnapshot": "runs_run_snapshot",

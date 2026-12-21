@@ -18,12 +18,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from co2platform.calc.types import (
-    Dataset as CalcDataset,
-)
-from co2platform.calc.types import (
-    DatasetVersion as CalcVersion,
-)
-from co2platform.calc.types import (
+    AdditionalComponent,
+    AdditionalKind,
     Dqr,
     GwpBasis,
     HybridData,
@@ -33,7 +29,19 @@ from co2platform.calc.types import (
     SiteBlock,
     Variant,
 )
-from co2platform.suppliers.models import Dataset, DatasetRevocation, DatasetVersion, VersionLine
+from co2platform.calc.types import (
+    Dataset as CalcDataset,
+)
+from co2platform.calc.types import (
+    DatasetVersion as CalcVersion,
+)
+from co2platform.suppliers.models import (
+    AdditionalComponentVersion,
+    Dataset,
+    DatasetRevocation,
+    DatasetVersion,
+    VersionLine,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,3 +178,37 @@ def version_refs(
         for dataset_id, version, pk, site_year in rows
         if (str(dataset_id), version) in wanted
     }
+
+
+def additional_inputs(product_no: str, cutoff: datetime) -> tuple[AdditionalComponent, ...]:
+    """The additional components of a product at the cutoff (05 2.11): per component the highest
+    version recorded until then, a deleted one counts as absent; sorted by component_id. Only
+    entered values exist so far (Plan P10b D2), so own_site_year_version is always empty."""
+    rows = AdditionalComponentVersion.objects.filter(
+        additional_component__product__product_no=product_no, recorded_at__lte=cutoff
+    )
+    latest = rows.order_by("additional_component_id", "-version").distinct(
+        "additional_component_id"
+    )
+    found = AdditionalComponentVersion.objects.filter(
+        pk__in=latest.values("pk"), deleted=False
+    ).select_related("additional_component")
+    return tuple(
+        sorted(
+            (
+                AdditionalComponent(
+                    component_id=row.additional_component.component_id,
+                    kind=AdditionalKind(row.kind),
+                    value=row.value_kgco2e_per_piece or Decimal(0),
+                    gwp=GwpBasis(row.gwp_basis or GwpBasis.UNKNOWN),
+                    data_year=row.data_year,
+                    reference_period_start=row.reference_period_start,
+                    reference_period_end=row.reference_period_end,
+                    primary=bool(row.is_primary),
+                    source=(row.secondary_source_name or "", row.secondary_source_version or ""),
+                )
+                for row in found
+            ),
+            key=lambda component: component.component_id,
+        )
+    )
