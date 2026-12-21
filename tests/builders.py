@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
+from co2platform.accounts.setup import save_operator_config
 from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
 from co2platform.erp.models import Product
 from co2platform.factors.models import FactorSetVersion
@@ -254,3 +255,22 @@ def stored_version(world: StahlRequest, part_no: str, *, stamp: str = "") -> Dat
         with acting_as(world.supplier if stamp == "retracted_at" else world.admin):
             DatasetVersion.objects.filter(pk=version.pk).update(**{stamp: Now()})
     return version
+
+
+COMPANY_VALUES: Final = {
+    "company_name": "Maschinenbau Test GmbH",
+    "company_ids": "urn:pact:example.test:company:1",
+    "company_domain": "example.test",
+    "default_country": "DE",
+    "contact_email": "co2@example.test",
+    "contact_label": "CO2-Team",
+    "top_supplier_n": "20",
+    "deviation_threshold_percent": "30",
+    "request_due_days_default": "42",
+    "hotspot_n": "5",
+}
+
+
+def company_config(admin: Actor) -> int:
+    """The company data of 03 PR-A E1 through RZ-93 (Plan P10b): the fields a PACT file needs."""
+    return save_operator_config(admin, COMPANY_VALUES, seen_version=0)

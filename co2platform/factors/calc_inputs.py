@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from co2platform.calc.types import Factor, FactorEntry, FactorSet, FactorVersion, GwpBasis
 from co2platform.factors.models import (
@@ -15,6 +17,7 @@ from co2platform.factors.models import (
     FactorSetActivation,
     FactorSetEntry,
     FactorSetVersion,
+    MaterialVersion,
 )
 
 
@@ -110,3 +113,19 @@ def factor_inputs(cutoff: datetime, *, version_id: uuid.UUID | None = None) -> F
         for key, found in sorted(versions.items())
     }
     return FactorInputs(factor_set, factors)
+
+
+def fossil_carbon(material_keys: Collection[str], cutoff: datetime) -> dict[str, Decimal | None]:
+    """Per material key the fossil carbon content in kg C per kg of the highest version recorded
+    until the cutoff (05 13.3); an unknown material, a deleted version or an empty content gives
+    None (EXP_FOSSIL_CARBON_UNKNOWN). Inside acting_as."""
+    rows = (
+        MaterialVersion.objects.filter(
+            material__material_key__in=material_keys, recorded_at__lte=cutoff
+        )
+        .order_by("material_id", "-version")
+        .distinct("material_id")
+        .values_list("material__material_key", "deleted", "fossil_carbon_kg_per_kg")
+    )
+    found = {key: None if deleted else value for key, deleted, value in rows}
+    return {key: found.get(key) for key in material_keys}

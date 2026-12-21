@@ -40,6 +40,7 @@ from co2platform.suppliers.models import (
     Dataset,
     DatasetRevocation,
     DatasetVersion,
+    SiteYearVersion,
     VersionLine,
 )
 
@@ -212,3 +213,20 @@ def additional_inputs(product_no: str, cutoff: datetime) -> tuple[AdditionalComp
             key=lambda component: component.component_id,
         )
     )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SiteFacts:
+    """What a PACT comment names of a frozen site year (05 13.4 blocks 4 and 13)."""
+
+    allocation_key: str
+    input_mode: str
+
+
+def site_facts(ids: Collection[uuid.UUID]) -> dict[uuid.UUID, SiteFacts]:
+    """The allocation key and the input mode of the site year versions a run names (one
+    query). Inside acting_as."""
+    rows = SiteYearVersion.objects.filter(pk__in=ids).values_list(
+        "pk", "allocation_key", "input_mode"
+    )
+    return {pk: SiteFacts(allocation_key=key, input_mode=mode) for pk, key, mode in rows}

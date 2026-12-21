@@ -17,7 +17,8 @@ from co2platform.accounts.policy import authorize, can
 from co2platform.accounts.selectors import list_organizations
 from co2platform.calc.indicators import shown_hotspots
 from co2platform.calc.numbers import CALC_CONTEXT, HUNDRED, PERCENT_SCALE, div, quantize
-from co2platform.calc.types import HotspotGroup
+from co2platform.calc.selection import period_end
+from co2platform.calc.types import AdditionalKind, AdditionalResult, HotspotGroup, ProductRunInput
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import TEXTS, NotFound
 from co2platform.runs.models import (
@@ -26,11 +27,13 @@ from co2platform.runs.models import (
     ProductResult,
     Run,
     RunEvent,
+    RunSnapshot,
     Scope3Result,
     SupplierRank,
 )
 from co2platform.runs.results import PRODUCT_DIMENSIONS, SCOPE3_DIMENSIONS
 from co2platform.runs.services import SCOPE3_ROW, VIEW_ROW, RunStatus, run_status
+from co2platform.runs.snapshot import load
 
 STATUS_TEXTS: Final = {
     "running": "läuft",
@@ -904,3 +907,174 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
         return page
     names = supplier_names(actor)
     return result_page(page, result, positions, hotspots, hotspot_n=run.hotspot_n, names=names)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExportPosition:
+    """A stored position as the PACT export reads it (05 13.3, 13.4, 13.6; Plan P10b)."""
+
+    part_no: str
+    mass: Decimal | None
+    calculable: bool
+    origin: str
+    codes: tuple[str, ...]
+    components: tuple[Mapping[str, Any], ...]
+    site_year_version_id: uuid.UUID | None
+    dataset_period: tuple[int, dt.date] | None
+    material: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExportOwn:
+    """A calculated own manufacturing of the run (05 2.11): value, period and source."""
+
+    emissions: Decimal
+    data_year: int
+    period_start: dt.date
+    period_end: dt.date
+    source: tuple[str, str]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExportResult:
+    """The stored product result with the metrics a PACT file needs (05 12, 13)."""
+
+    status: str
+    pcf: Decimal | None
+    pcf_estimated: Decimal
+    est_share: Decimal
+    product_mass: Decimal | None
+    pds: Decimal
+    pds_sites: Decimal
+    dqr: tuple[Decimal, Decimal, Decimal] | None
+    uses_secondary_factors: bool
+    supplier_exempted_share: Decimal | None
+    processing_gap_share: Decimal | None
+    processing_gap_kg: Decimal
+    processing_uncovered_share: Decimal | None
+    processing_uncovered_emissions: Decimal
+    gwp_unknown_share: Decimal
+    gwp_unknown_emissions: Decimal
+    ipcc_bases: tuple[str, ...]
+    secondary_sources: tuple[tuple[str, str], ...]
+    own: tuple[ExportOwn, ...]
+    positions: tuple[ExportPosition, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExportRun:
+    """Head, status and stored result of a run for the PACT export; result None without one."""
+
+    run_id: uuid.UUID
+    run_type: str
+    status: str
+    failure: str | None
+    product_id: uuid.UUID | None
+    run_year: int
+    cutoff: dt.datetime
+    result: ExportResult | None
+
+
+def _zero(value: Decimal | None) -> Decimal:
+    return Decimal(0) if value is None else value
+
+
+def _own(stored: Sequence[Any]) -> tuple[ExportOwn, ...]:
+    found = []
+    for item in stored:
+        added = load(AdditionalResult, item)
+        z = added.component
+        if z.kind is not AdditionalKind.OWN_MANUFACTURING:
+            continue
+        found.append(
+            ExportOwn(
+                emissions=added.emissions,
+                data_year=z.data_year,
+                period_start=z.reference_period_start or dt.date(z.data_year, 1, 1),
+                period_end=period_end(z.reference_period_end, z.data_year),
+                source=z.source or ("", ""),
+            )
+        )
+    return tuple(found)
+
+
+def _export_positions(run: Run) -> tuple[ExportPosition, ...]:
+    """The positions with the material of the part and the period of the dataset, both from
+    the run copy (I-18), not from the tables as they are now."""
+    snapshot = RunSnapshot.objects.filter(run=run).first()
+    copy = None if snapshot is None else load(ProductRunInput, snapshot.content)
+    materials = {} if copy is None else {p.part_id: p.material for p in copy.master.parts}
+    periods = (
+        {}
+        if copy is None
+        else {
+            d.dataset_id: (d.data_year, period_end(d.reference_period_end, d.data_year))
+            for d in copy.master.datasets
+        }
+    )
+    rows = PositionResult.objects.filter(run=run).select_related("part").order_by("seq")
+    return tuple(
+        ExportPosition(
+            part_no=row.part.part_no,
+            mass=row.m_k,
+            calculable=row.data_origin != "not_calculable",
+            origin=row.data_origin,
+            codes=tuple(code for code in (row.main_code, *row.detail_codes) if code),
+            components=tuple(row.components or ()),
+            site_year_version_id=row.site_year_version_id,
+            dataset_period=periods.get(str(row.dataset_id)) if row.dataset_id else None,
+            material=materials.get(row.part.part_no),
+        )
+        for row in rows
+    )
+
+
+def _export_result(run: Run, row: ProductResult) -> ExportResult:
+    metrics = row.metrics or {}
+    tech, geo, temporal = row.dqr_technological, row.dqr_geographical, row.dqr_temporal
+    return ExportResult(
+        status=row.status,
+        pcf=row.pcf,
+        pcf_estimated=_zero(row.pcf_estimated),
+        est_share=_zero(row.est_share),
+        product_mass=row.product_mass,
+        pds=_zero(row.pds_percent),
+        pds_sites=_zero(row.pds_sites_percent),
+        dqr=None if tech is None or geo is None or temporal is None else (tech, geo, temporal),
+        uses_secondary_factors=bool(row.uses_secondary_factors),
+        supplier_exempted_share=row.supplier_exempted_share,
+        processing_gap_share=row.processing_gap_share,
+        processing_gap_kg=_zero(row.processing_gap_kg),
+        processing_uncovered_share=_optional(metrics.get("processing_uncovered_share")),
+        processing_uncovered_emissions=_zero(
+            _optional(metrics.get("processing_uncovered_emissions"))
+        ),
+        gwp_unknown_share=_zero(row.gwp_unknown_share),
+        gwp_unknown_emissions=_zero(_optional(metrics.get("gwp_unknown_emissions"))),
+        ipcc_bases=tuple(metrics.get("ipcc_bases") or ()),
+        secondary_sources=tuple(
+            (str(name), str(version)) for name, version in metrics.get("secondary_sources") or ()
+        ),
+        own=_own(row.additional_components or ()),
+        positions=_export_positions(run),
+    )
+
+
+def export_run(run_id: uuid.UUID) -> ExportRun | None:
+    """The run as the PACT export reads it (Plan P10b); None for an unknown run. Inside
+    acting_as; the caller checks the rights."""
+    run = Run.objects.filter(pk=run_id).first()
+    if run is None:
+        return None
+    state = run_status(run, list(RunEvent.objects.filter(run=run)), timezone.now())
+    row = ProductResult.objects.filter(run=run).first()
+    return ExportRun(
+        run_id=run.pk,
+        run_type=run.run_type,
+        status=state.status,
+        failure=state.code,
+        product_id=run.product_id,
+        run_year=run.run_year,
+        cutoff=run.cutoff,
+        result=None if row is None or state.status != "completed" else _export_result(run, row),
+    )

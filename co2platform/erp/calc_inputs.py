@@ -53,6 +53,15 @@ class PartRef:
     unit: str
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProductFacts:
+    """Number and texts of a product version, as a PACT file names them (05 13.2)."""
+
+    product_no: str
+    name_company: str
+    description: str
+
+
 def _live[M: Model](rows: QuerySet[M], key: str, cutoff: datetime) -> list[M]:
     """Highest version per key with recorded_at <= cutoff, without the deleted ones."""
     latest = rows.filter(recorded_at__lte=cutoff).order_by(key, "-version").distinct(key)
@@ -152,6 +161,23 @@ def product_no(product_id: uuid.UUID) -> str | None:
     """The number of a product (one query); None for an unknown id. The run reads it here so
     that runs needs no query on erp.models of its own (K81-07, K85-05)."""
     return erp.Product.objects.filter(pk=product_id).values_list("product_no", flat=True).first()
+
+
+def product_facts(product_id: uuid.UUID, cutoff: datetime) -> ProductFacts | None:
+    """The live product version at the cutoff (one query); None without one (Plan P10b)."""
+    versions = _live(
+        erp.ProductVersion.objects.filter(product_id=product_id).select_related("product"),
+        "product_id",
+        cutoff,
+    )
+    if not versions:
+        return None
+    version = versions[0]
+    return ProductFacts(
+        product_no=version.product.product_no,
+        name_company=version.name_company,
+        description=version.description,
+    )
 
 
 def product_id(number: str) -> uuid.UUID | None:

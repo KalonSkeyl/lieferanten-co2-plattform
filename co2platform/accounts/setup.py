@@ -4,8 +4,10 @@ steps and the setup time, set exactly once under the row lock of the operator or
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 
 from django.db.models.functions import Now
@@ -95,6 +97,34 @@ class Checklist:
 
 def current_config() -> Configuration | None:
     return Configuration.objects.order_by("-version").first()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CompanyData:
+    """The company data a PACT file names (05 13.2, 13.3) from one configuration version."""
+
+    configuration_id: uuid.UUID
+    company_name: str
+    company_ids: tuple[str, ...]
+    company_domain: str
+    default_country: str
+    secondary_sources_checked: bool
+
+
+def company_data_at(cutoff: datetime) -> CompanyData | None:
+    """The configuration version valid at a cutoff (05 2.13, 13.2): the highest version recorded
+    until then; None before the first version or for a deleted one. Inside acting_as."""
+    config = Configuration.objects.filter(recorded_at__lte=cutoff).order_by("-version").first()
+    if config is None or config.deleted:
+        return None
+    return CompanyData(
+        configuration_id=config.pk,
+        company_name=config.company_name,
+        company_ids=tuple(config.company_ids),
+        company_domain=config.company_domain,
+        default_country=config.default_country,
+        secondary_sources_checked=config.secondary_sources_checked,
+    )
 
 
 def default_country() -> str:
