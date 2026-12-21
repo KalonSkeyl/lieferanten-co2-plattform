@@ -17,8 +17,10 @@ from co2platform.accounts.models import Organization, User
 from co2platform.platform.access import acting_as
 from co2platform.platform.errors import Conflict
 from co2platform.suppliers import entry
-from co2platform.suppliers.models import DataRequestItem, DatasetDraft
+from co2platform.suppliers.models import DataRequestItem, DatasetDraft, DatasetVersion
 from co2platform.suppliers.requests import create_product_requests
+from co2platform.suppliers.review import decide_version
+from co2platform.suppliers.status import Action
 from tests.builders import active_user, actor_of, ak_020_product, log_in, operator_org
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -299,3 +301,47 @@ def test_e8_the_summary_submits_the_part(client: Client, world: World) -> None:
     after = client.get(world.step("summary")).text
     assert '<form id="submit-form"' not in after
     assert "Status: eingereicht \u2013 in Prüfung" in after
+
+
+def test_e14_the_summary_of_a_submitted_part_retracts_it(client: Client, world: World) -> None:
+    to_materials(client, world)
+    client.post(world.step("materials"), {"action": "next", "lock_version": "2"})
+    client.post(
+        f"{world.base}parts/{world.item_id}/submit/", {"lock_version": "3", "confirmed": "1"}
+    )
+    summary = client.get(world.step("summary")).text
+    assert '<form id="retract-form"' in summary
+    assert "Die zurückgezogene Fassung bleibt gespeichert" in summary
+    done = client.post(f"{world.base}parts/{world.item_id}/retract/")
+    assert (done.status_code, done["Location"]) == (303, world.base)
+    assert "Die Einreichung ist zurückgezogen" in client.get(world.base).text
+    again = client.get(world.step("summary")).text
+    assert '<form id="submit-form"' in again
+    assert '<form id="retract-form"' not in again
+    refused = client.post(f"{world.base}parts/{world.item_id}/retract/")
+    assert refused.status_code == 409
+    assert "Dieses Teil lässt sich gerade nicht bearbeiten." in refused.text
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_k84_01_the_summary_of_a_locked_part_shows_its_data_and_no_write_buttons(
+    client: Client, world: World, approved: bool
+) -> None:
+    to_materials(client, world)
+    client.post(world.step("materials"), {"action": "next", "lock_version": "2"})
+    submit = f"{world.base}parts/{world.item_id}/submit/"
+    assert client.post(submit, {"lock_version": "3", "confirmed": "1"}).status_code == 303
+    if approved:
+        operator = actor_of(User.objects.get(email="a@example.test"))
+        with acting_as(operator):
+            version_id = DatasetVersion.objects.get(data_request_item_id=world.item_id).pk
+        decide_version(operator, version_id, Action.APPROVE, {})
+    page = client.get(world.step("summary")).text
+    assert "Wir fertigen das Teil selbst" in page
+    assert "<dt>Anteil eines" in page
+    assert "Wählen Sie, wie Ihnen die Angaben vorliegen" not in page
+    assert 'id="findings"' not in page
+    assert 'id="step-next"' not in page
+    assert 'id="step-save"' not in page
+    assert f'href="{world.base}">Zur Teileliste</a>' in page
+    assert f"Status: {'freigegeben' if approved else 'eingereicht \u2013 in Prüfung'}" in page

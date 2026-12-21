@@ -23,6 +23,7 @@ from typing import Final
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.functions import Now
+from django.utils import timezone
 
 from co2platform.accounts import services as accounts
 from co2platform.accounts.policy import authorize
@@ -52,14 +53,23 @@ from co2platform.suppliers.fields import (
     raw_errors,
 )
 from co2platform.suppliers.models import (
+    Comment,
     DataRequest,
     DataRequestItem,
     Dataset,
     DatasetDraft,
     DatasetVersion,
     SiteYear,
+    VersionLine,
 )
-from co2platform.suppliers.status import ITEM_LABELS, ItemStatus, editable, item_states
+from co2platform.suppliers.status import (
+    ITEM_LABELS,
+    ItemStatus,
+    VersionStatus,
+    editable,
+    item_states,
+    version_status,
+)
 
 MASS_STEP: Final = Decimal("0.000001")
 STEPS: Final = ("path", "share", "materials", "summary")
@@ -161,11 +171,22 @@ class EntryPage:
     findings: tuple[Finding, ...] = ()
     status: ItemStatus = ItemStatus.REQUESTED
     company: str = ""
+    note: str = ""
 
     @property
     def submittable(self) -> bool:
-        """DRAFT of 02 6.2 for the summary: a stored draft of an item that may be edited."""
-        return editable(self.status) and self.lock_version > 0
+        """DRAFT of 02 6.2 for the summary: an item that may be edited with a stored draft or
+        a returned version (03 E.13: resubmitting it unchanged is allowed)."""
+        return editable(self.status) and bool(self.values.get("entry_path") or self.lines)
+
+    @property
+    def writable(self) -> bool:
+        """Only the page of a part that may be edited carries buttons that save (K84-01)."""
+        return editable(self.status)
+
+    @property
+    def retractable(self) -> bool:
+        return self.status is ItemStatus.SUBMITTED
 
     @property
     def status_label(self) -> str:
@@ -317,9 +338,10 @@ def entry_page(
     with acting_as(actor):
         request, item = item_of(request_id, item_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
-        content = {} if draft is None else dict(draft.content)
+        content, lock_version = base_content(item, draft)
         site = site_values(request.data_year)
         materials = material_choices()
+        note = return_note(item)
         found = content_findings(request, item, content) if step in ("materials", "summary") else ()
         status = item_states([item])[item.pk]
     path = str(content.get("entry_path", ""))
@@ -329,11 +351,11 @@ def entry_page(
     values = {field: str(content.get(field, "")) for field in STEP_FIELDS[step]}
     lines = tuple(
         Line(
-            int(line["line_id"]),
+            int(str(line["line_id"])),
             str(line.get("material", "")),
             str(line.get("mass_kg_per_unit", "")),
         )
-        for line in content.get("lines", [])
+        for line in draft_lines(content)
     )
     return EntryPage(
         request_id=request.pk,
@@ -347,16 +369,17 @@ def entry_page(
         data_year=request.data_year,
         step=step,
         steps=steps,
-        lock_version=0 if draft is None else draft.lock_version,
+        lock_version=lock_version,
         values=values,
         lines=lines,
-        next_line_id=int(content.get("next_line_id", 1)),
+        next_line_id=int(str(content.get("next_line_id", 1))),
         site=site,
         materials=materials,
         hints=hints,
         findings=found,
         status=status,
         company=operator_data().company_name,
+        note=note,
     )
 
 
@@ -367,7 +390,7 @@ def draft_findings(actor: Actor, request_id: uuid.UUID, item_id: uuid.UUID) -> t
     with acting_as(actor):
         request, item = item_of(request_id, item_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
-        return content_findings(request, item, {} if draft is None else dict(draft.content))
+        return content_findings(request, item, base_content(item, draft)[0])
 
 
 def content_findings(
@@ -411,13 +434,16 @@ def save_entry(
     seen = seen_of(values)
     with acting_as(actor):
         request, item = item_of(request_id, item_id)
-        _editable(request, item)
-        if step == "share":
-            # I-20 sums the drafts of all parts of the organization: one share at a time (K82-04)
-            accounts.lock_supplier_org(actor.org_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
-        content = {} if draft is None else dict(draft.content)
-        current = 0 if draft is None else draft.lock_version
+        if step == "share" or draft is None:
+            # I-20 sums the drafts of all parts of the organization: one share at a time (K82-04).
+            # Without a draft the part may be a returned or retracted one that a submit freezes
+            # at the same time: wait for it, then read again (K84-03). Order: P08 D4.
+            lock_calc_inputs_shared()
+            accounts.lock_supplier_org(actor.org_id)
+            draft = DatasetDraft.objects.filter(data_request_item=item).first()
+        _editable(request, item)
+        content, current = base_content(item, draft)
         if _repeated(found, content):
             return Saved(current, None, False)
         if seen != current:
@@ -675,6 +701,51 @@ def _repeated(found: re.Match[str], content: Mapping[str, object]) -> bool:
     if found[4] is not None:
         return int(found[4]) < int(str(content.get("next_line_id", 1)))
     return found[2] == "delete" and int(found[3]) not in known
+
+
+def base_content(
+    item: DataRequestItem, draft: DatasetDraft | None
+) -> tuple[dict[str, object], int]:
+    """The document of the part and its change number: the draft, else the latest version with
+    change number 0 (03 E.13, E.14; Plan P08 D5; K84-01). A returned or retracted part edits
+    from it and the next save writes the draft from it; a submitted or approved part shows it
+    (writes stay refused by `_editable`); nothing for a part without a version."""
+    if draft is not None:
+        return dict(draft.content), draft.lock_version
+    latest = DatasetVersion.objects.filter(data_request_item=item).order_by("-version").first()
+    return ({}, 0) if latest is None else (version_content(latest), 0)
+
+
+def version_content(version: DatasetVersion) -> dict[str, object]:
+    """A version as a draft document of raw strings (P07a rule 1: `material`,
+    `mass_kg_per_unit`)."""
+    lines: list[dict[str, object]] = [
+        {
+            "line_id": line.line_no,
+            "line_type": "material",
+            "material": line.material_id or "",
+            "mass_kg_per_unit": ""
+            if line.mass_kg_per_unit is None
+            else plain(line.mass_kg_per_unit),
+        }
+        for line in VersionLine.objects.filter(dataset_version=version).order_by("line_no")
+    ]
+    content: dict[str, object] = {"entry_path": version.entry_path}
+    if version.entry_path == "hybrid_site":
+        content |= version_share(version)
+    return {**content, "lines": lines, "next_line_id": len(lines) + 1}
+
+
+def return_note(item: DataRequestItem) -> str:
+    """03 E.13: the reason of the latest return while the item is returned or edited after it."""
+    latest = DatasetVersion.objects.filter(data_request_item=item).order_by("-version").first()
+    if latest is None or version_status(latest) is not VersionStatus.CHANGES_REQUESTED:
+        return ""
+    comment = Comment.objects.filter(dataset_version=latest, kind="return").first()
+    if comment is None:
+        return ""
+    day = timezone.localtime(comment.created_at).strftime("%d.%m.%Y")
+    return f"Rückfrage von {operator_data().company_name} vom {day}: {comment.text}"
 
 
 def draft_lines(content: Mapping[str, object]) -> list[Mapping[str, object]]:

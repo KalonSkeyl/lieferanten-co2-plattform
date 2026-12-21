@@ -204,3 +204,18 @@ supplier_member = ["OWNSTG", "FROM", "NEXP"]
 title = "Entwurf einreichen"
 supplier_admin = ["ORG", "DRAFT", "COMPLETE"]
 supplier_member = ["ORG", "DRAFT", "COMPLETE"]
+
+[rows.RZ-57]
+title = "Version durch den Lieferanten zurückziehen"
+supplier_admin = ["ORG", "INREV"]
+supplier_member = ["ORG", "INREV"]
+
+[rows.RZ-60]
+title = "Version freigeben"
+operator_admin = ["INREV"]
+operator_member = ["INREV"]
+
+[rows.RZ-61]
+title = "Version mit Pflichtkommentar zurückgeben"
+operator_admin = ["INREV"]
+operator_member = ["INREV"]

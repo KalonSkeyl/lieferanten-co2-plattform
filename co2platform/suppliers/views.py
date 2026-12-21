@@ -51,7 +51,7 @@ from co2platform.suppliers.requests import (
     quantities_page,
     save_quantities,
 )
-from co2platform.suppliers.review import submit_part
+from co2platform.suppliers.review import retract_version, submit_part
 from co2platform.suppliers.template import template_csv
 
 SAVED: Final = "Die Liefermengen sind gespeichert ({count} geändert)."
@@ -130,6 +130,7 @@ STEP_TEMPLATE: Final = "suppliers/entry_step.html"
 STEP_FRAGMENT: Final = "suppliers/_entry_form.html"
 SITE_SAVED: Final = "Standortangaben gespeichert."
 DRAFT_SAVED: Final = "Zwischengespeichert."
+RETRACTED: Final = "Die Einreichung ist zurückgezogen; das Teil ist wieder in Bearbeitung."
 SUBMITTED: Final = (
     "Eingereicht. {company} prüft Ihre Angaben; Sie müssen nichts weiter tun, solange keine"
     " Rückfrage kommt."
@@ -398,6 +399,21 @@ def entry_submit(
         view = _step_view(page, refusal=error.text, comment=sent.get("supplier_comment", ""))
         return _render_step(request, view, status=error.status)
     messages.success(request, SUBMITTED.format(company=operator_data().company_name))
+    return redirect_after_post(request, reverse("suppliers:request-start", args=[data_request_id]))
+
+
+@require_POST
+def entry_retract(
+    request: HttpRequest, data_request_id: uuid.UUID, item_id: uuid.UUID
+) -> HttpResponse:
+    """03 E.14: 303 to the part list, else the summary with E_STATUS_CHANGED (409)."""
+    actor = require_actor()
+    try:
+        retract_version(actor, data_request_id, item_id)
+    except Conflict as error:
+        page = entry_page(actor, data_request_id, item_id, "summary")
+        return _render_step(request, _step_view(page, refusal=error.text), status=error.status)
+    messages.success(request, RETRACTED)
     return redirect_after_post(request, reverse("suppliers:request-start", args=[data_request_id]))
 
 

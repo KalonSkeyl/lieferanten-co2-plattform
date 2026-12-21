@@ -1,6 +1,6 @@
 {% if fragment %}<title>{{ view.title }} · {{ page.part_no }} – CO2-Plattform</title>{% endif %}
 {% csrf_token %}
-<button type="submit" id="step-default" name="action" value="next" class="u-visually-hidden" tabindex="-1" aria-hidden="true">Weiter</button>
+{% if page.writable %}<button type="submit" id="step-default" name="action" value="next" class="u-visually-hidden" tabindex="-1" aria-hidden="true">Weiter</button>{% endif %}
 <input type="hidden" name="lock_version" value="{{ page.lock_version }}">
 <h2>{{ view.title }}</h2>
 {% if view.errors %}<div class="form-errors">{% for field, text in view.errors.items %}<p>{{ text }}</p>{% endfor %}</div>{% endif %}
@@ -44,5 +44,5 @@
 </dl>
 {% if not page.submittable %}<p id="item-status">Status: {{ page.status_label }}</p>{% endif %}
 {% endif %}
-<button type="submit" id="step-next" name="action" value="next"{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
-<button type="submit" id="step-save" name="action" value="save_draft">Zwischenspeichern</button>
+{% if page.writable %}<button type="submit" id="step-next" name="action" value="next"{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
+<button type="submit" id="step-save" name="action" value="save_draft">Zwischenspeichern</button>{% endif %}
