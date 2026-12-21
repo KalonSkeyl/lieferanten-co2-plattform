@@ -51,7 +51,15 @@ from co2platform.suppliers.requests import (
     quantities_page,
     save_quantities,
 )
-from co2platform.suppliers.review import retract_version, submit_part
+from co2platform.suppliers.review import (
+    decide_version,
+    parse_action,
+    retract_version,
+    review_inbox,
+    review_page,
+    submit_part,
+)
+from co2platform.suppliers.status import Action
 from co2platform.suppliers.template import template_csv
 
 SAVED: Final = "Die Liefermengen sind gespeichert ({count} geändert)."
@@ -130,6 +138,10 @@ STEP_TEMPLATE: Final = "suppliers/entry_step.html"
 STEP_FRAGMENT: Final = "suppliers/_entry_form.html"
 SITE_SAVED: Final = "Standortangaben gespeichert."
 DRAFT_SAVED: Final = "Zwischengespeichert."
+DECIDED: Final = {
+    Action.APPROVE: "Freigegeben. Die Version zählt ab jetzt in Berechnungen.",
+    Action.RETURN: "Zurückgegeben. Der Lieferant sieht Ihre Rückfrage am Teil.",
+}
 RETRACTED: Final = "Die Einreichung ist zurückgezogen; das Teil ist wieder in Bearbeitung."
 SUBMITTED: Final = (
     "Eingereicht. {company} prüft Ihre Angaben; Sie müssen nichts weiter tun, solange keine"
@@ -488,3 +500,35 @@ def request_import_discard(
     discard_supplier_csv(actor, import_id)
     messages.success(request, IMPORT_DISCARDED)
     return redirect_after_post(request, reverse("suppliers:request-start", args=[page.request_id]))
+
+
+@require_GET
+def reviews(request: HttpRequest) -> HttpResponse:
+    """03 G.1: the submitted versions, oldest first."""
+    rows = review_inbox(require_actor())
+    return render_page(request, "suppliers/review_inbox.html", {"rows": rows})
+
+
+@require_GET
+def review(request: HttpRequest, version_id: uuid.UUID) -> HttpResponse:
+    page = review_page(require_actor(), version_id)
+    return render_page(request, "suppliers/review.html", {"page": page})
+
+
+@require_POST
+def review_decide(request: HttpRequest, version_id: uuid.UUID, action: str) -> HttpResponse:
+    """03 G.3 and G.4: 303 to the list, else the review page with the refusal (422, 409)."""
+    actor = require_actor()
+    chosen = parse_action(action)
+    sent = request.POST.dict()
+    try:
+        decide_version(actor, version_id, chosen, sent)
+    except ValidationFailed as error:
+        context = {"page": review_page(actor, version_id), "errors": error.violations}
+        context["comment"] = sent.get("comment", "")
+        return render_page(request, "suppliers/review.html", context, status=error.status)
+    except Conflict as error:
+        context = {"page": review_page(actor, version_id), "refusal": error.text}
+        return render_page(request, "suppliers/review.html", context, status=error.status)
+    messages.success(request, DECIDED[chosen])
+    return redirect_after_post(request, reverse("suppliers:reviews"))

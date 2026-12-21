@@ -583,14 +583,21 @@ def _other_allocations(item: DataRequestItem, key: AllocationKey) -> tuple[Alloc
 
 
 def other_allocations(
-    year: int, key: AllocationKey, *, exclude: Collection[uuid.UUID]
+    year: int,
+    key: AllocationKey,
+    *,
+    exclude: Collection[uuid.UUID],
+    org: uuid.UUID | None = None,
 ) -> tuple[Allocation, ...]:
     """The shares of the other parts of the same site year with a quantity n (05 7.4): per item
     that is not cancelled its draft, else its latest version (P07a rule 4, Plan P08 D6);
-    `exclude` names the items whose share is being decided (the form: one, the CSV: its parts)."""
+    `exclude` names the items whose share is being decided (the form: one, the CSV: its parts).
+    The supplier sees its own items only (RLS); the operator names the organization in `org`."""
     items = DataRequestItem.objects.filter(data_year=year, cancelled_at=None).exclude(
         pk__in=exclude
     )
+    if org is not None:
+        items = items.filter(supplier_org_id=org)
     raws: dict[uuid.UUID, dict[str, str]] = {}
     for version in DatasetVersion.objects.filter(data_request_item__in=items).order_by("version"):
         raws[version.data_request_item_id] = {

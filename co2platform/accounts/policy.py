@@ -46,6 +46,7 @@ CONDITIONS: Final = frozenset(
         "DRAFT",
         "COMPLETE",
         "INREV",
+        "SUB",
     }
 )
 type Matrix = dict[str, dict[Role, tuple[str, ...]]]

@@ -196,7 +196,7 @@ def stahl_request() -> StahlRequest:
 
 def stored_version(world: StahlRequest, part_no: str, *, stamp: str = "") -> DatasetVersion:
     """A trade goods version of the part written straight into the table as the supplier would
-    submit it; `stamp` then sets one review stamp (retracted_at as the supplier, approved_at or
+    submit it, with the first submission of its dataset; `stamp` then sets one review stamp (retracted_at as the supplier, approved_at or
     changes_requested_at as the operator) the way the database stamps it."""
     item = world.items[part_no]
     with acting_as(world.supplier):
@@ -219,6 +219,9 @@ def stored_version(world: StahlRequest, part_no: str, *, stamp: str = "") -> Dat
             reference_period_end=dt.date(item.data_year, 12, 31),
             entry_path="trade_goods",
             trading_goods_confirmed=True,
+        )
+        Dataset.objects.filter(pk=dataset.pk, first_submitted_at=None).update(
+            first_submitted_at=Now()
         )
     if stamp:
         with acting_as(world.supplier if stamp == "retracted_at" else world.admin):

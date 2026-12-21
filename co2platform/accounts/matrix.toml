@@ -219,3 +219,8 @@ operator_member = ["INREV"]
 title = "Version mit Pflichtkommentar zurückgeben"
 operator_admin = ["INREV"]
 operator_member = ["INREV"]
+
+[rows.RZ-56]
+title = "Eingereichte Version mit Zeilen auflisten, ansehen"
+operator_admin = ["SUB"]
+operator_member = ["SUB"]

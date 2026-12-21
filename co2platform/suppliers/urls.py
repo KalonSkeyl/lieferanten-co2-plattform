@@ -20,6 +20,13 @@ urlpatterns: list[URLPattern] = [
         views.quantities,
         name="quantities",
     ),
+    path("operator/reviews/", views.reviews, name="reviews"),
+    path("operator/reviews/<uuid:version_id>/", views.review, name="review"),
+    path(
+        "operator/reviews/<uuid:version_id>/<slug:action>/",
+        views.review_decide,
+        name="review-decide",
+    ),
     path("supplier/data-requests/", views.supplier_requests, name="requests"),
     path(
         "supplier/data-requests/<uuid:data_request_id>/",

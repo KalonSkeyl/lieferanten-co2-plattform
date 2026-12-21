@@ -12,19 +12,40 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from typing import Final
 
 from django.db.models.functions import Now
+from django.utils import timezone
 
 from co2platform.accounts import services as accounts
 from co2platform.accounts.policy import authorize
+from co2platform.accounts.setup import default_country
 from co2platform.audit import api as audit
-from co2platform.calc.allocation import SiteTotals, allocate, site_values_rest
+from co2platform.calc import formulas
+from co2platform.calc.allocation import AllocationKey, SiteTotals, allocate, site_values_rest
+from co2platform.calc.codes import Code
 from co2platform.calc.engine import ENGINE_SPEC_VERSION
 from co2platform.calc.numbers import CALC_CONTEXT
+from co2platform.calc.types import Dataset as CalcDataset
+from co2platform.calc.types import DatasetVersion as CalcVersion
+from co2platform.calc.types import (
+    HybridData,
+    InputLine,
+    LineKind,
+    MasterData,
+    Part,
+    PartType,
+    RunParameters,
+    Scope1Basis,
+    SiteBlock,
+    Supplier,
+    Unusable,
+    Variant,
+)
+from co2platform.factors.calc_inputs import factor_inputs
 from co2platform.factors.catalog import material_choices
 from co2platform.platform import csvio
 from co2platform.platform.access import Actor, acting_as
@@ -32,14 +53,18 @@ from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.locks import lock_calc_inputs_shared
 from co2platform.suppliers import entry
 from co2platform.suppliers.fields import (
+    PATHS,
     TEXTS,
     Errors,
     FieldErrors,
+    Finding,
     SiteValues,
+    check_draft,
     clean_line,
     clean_path,
     clean_share,
     failed,
+    plain,
 )
 from co2platform.suppliers.models import (
     Comment,
@@ -55,6 +80,7 @@ from co2platform.suppliers.models import (
 from co2platform.suppliers.status import (
     STAMPS,
     TRANSITIONS,
+    VERSION_LABELS,
     Action,
     ItemStatus,
     VersionStatus,
@@ -420,4 +446,308 @@ def _decide(
         supplier_org_id=version.supplier_org_id,
         old={"status": VersionStatus.SUBMITTED.value, "item_status": before.value},
         new=new,
+    )
+
+
+PREVIEW_TEXTS: Final[Mapping[str, str]] = {
+    "E_PREVIEW_NOT_CALCULABLE": (
+        "Die Vorschau ist nicht rechenbar: {reasons}. Sie können trotzdem freigeben."
+    ),
+    "NO_FACTOR_SET": "kein aktiver Faktorsatz",
+    "DS_LINE_NO_FACTOR": "Zeile {line}: kein Emissionsfaktor für den Werkstoff",
+    "OTHER": "{code}",
+    "PREVIEW": "Vorschau: {total} kg CO2e je {unit} (aktiver Faktorsatz {factor_set}).",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class InboxRow:
+    version_id: uuid.UUID
+    supplier: str
+    part_no: str
+    part_name: str
+    version: int
+    path: str
+    data_year: int
+    submitted_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewLine:
+    line_no: int
+    material: str
+    mass: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewPage:
+    version_id: uuid.UUID
+    supplier: str
+    part_no: str
+    part_name: str
+    version: int
+    status: str
+    path: str
+    data_year: int
+    unit: str
+    submitted_at: str
+    supplier_comment: str
+    values: tuple[tuple[str, str], ...]
+    lines: tuple[ReviewLine, ...]
+    findings: tuple[Finding, ...]
+    preview: str
+    reviewable: bool
+
+
+def parse_action(text: str) -> Action:
+    """The decision of a route segment: `approve` or `return`, else 404."""
+    if text not in (Action.APPROVE.value, Action.RETURN.value):
+        raise NotFound()
+    return Action(text)
+
+
+def review_inbox(actor: Actor) -> tuple[InboxRow, ...]:
+    """03 G.1 without filters, counters and paging (Plan P08 "Nicht in P08"): every submitted
+    version of an item that is not cancelled, oldest first (RZ-56 SUB)."""
+    authorize(actor, "RZ-56")
+    with acting_as(actor):
+        versions = (
+            DatasetVersion.objects.filter(
+                approved_at=None,
+                changes_requested_at=None,
+                retracted_at=None,
+                data_request_item__cancelled_at=None,
+            )
+            .select_related("data_request_item", "supplier_org")
+            .order_by("submitted_at", "id")
+        )
+        return tuple(
+            InboxRow(
+                v.pk,
+                v.supplier_org.name,
+                v.data_request_item.part_no,
+                v.data_request_item.name,
+                v.version,
+                PATHS.get(v.entry_path, v.entry_path),
+                v.data_request_item.data_year,
+                timezone.localtime(v.submitted_at).strftime("%d.%m.%Y %H:%M"),
+            )
+            for v in versions
+        )
+
+
+def review_page(actor: Actor, version_id: uuid.UUID) -> ReviewPage:
+    """03 G.2 in the scope of P08: head, values, lines, the findings of the supplier check on
+    the frozen site values and the preview of the calculation (AK-606)."""
+    authorize(actor, "RZ-56")
+    with acting_as(actor):
+        version = (
+            DatasetVersion.objects.filter(pk=version_id)
+            .select_related("data_request_item", "supplier_org", "site_year_version")
+            .first()
+        )
+        if version is None:
+            raise NotFound()
+        item = version.data_request_item
+        frozen = version.site_year_version
+        site = None if frozen is None else frozen_site(frozen)
+        stored = list(VersionLine.objects.filter(dataset_version=version).order_by("line_no"))
+        names = dict(material_choices())
+        content = entry.version_content(version)
+        others = (
+            ()
+            if site is None
+            else entry.other_allocations(
+                item.data_year, site.allocation_key, exclude={item.pk}, org=version.supplier_org_id
+            )
+        )
+        found = check_draft(
+            {k: str(v) for k, v in content.items() if isinstance(v, str)},
+            [(int(str(line["line_id"])), line) for line in _string_lines(content)],
+            site=site,
+            year=item.data_year,
+            others=others,
+            part_mass=item.kg_per_base_unit,
+            base_unit=item.base_unit,
+            materials=set(names),
+        )
+        preview = _preview(version, item, stored)
+    status = version_status(version)
+    values: list[tuple[str, str]] = []
+    if version.part_output is not None:
+        values.append((f"Anteil eines {version.unit}", plain(version.part_output)))
+        units = version.units_per_year
+        values.append(("Jahresmenge", "nicht angegeben" if units is None else plain(units)))
+    if frozen is not None and site is not None:
+        values += [
+            ("Standort-Jahr", f"{frozen.site_id} {frozen.data_year}, Version {frozen.version}"),
+            ("Gesamte Produktionsmenge", plain(site.total_output)),
+        ]
+    for label, number in (
+        ("Scope 1 je Einheit", version.scope1),
+        ("Scope 2 je Einheit", version.s2_rest),
+    ):
+        if number is not None:
+            values.append((label, plain(number)))
+    return ReviewPage(
+        version_id=version.pk,
+        supplier=version.supplier_org.name,
+        part_no=item.part_no,
+        part_name=item.name,
+        version=version.version,
+        status=VERSION_LABELS[status],
+        path=PATHS.get(version.entry_path, version.entry_path),
+        data_year=item.data_year,
+        unit=version.unit,
+        submitted_at=timezone.localtime(version.submitted_at).strftime("%d.%m.%Y %H:%M"),
+        supplier_comment=version.supplier_comment or "",
+        values=tuple(values),
+        lines=tuple(
+            ReviewLine(
+                line.line_no,
+                names.get(line.material_id or "", line.material_id or ""),
+                "" if line.mass_kg_per_unit is None else plain(line.mass_kg_per_unit),
+            )
+            for line in stored
+        ),
+        findings=found,
+        preview=preview,
+        reviewable=in_review(status, item_cancelled=item.cancelled_at is not None),
+    )
+
+
+def _string_lines(content: Mapping[str, object]) -> list[dict[str, str]]:
+    return [{k: str(v) for k, v in line.items()} for line in entry.draft_lines(content)]
+
+
+def frozen_site(frozen: SiteYearVersion) -> SiteValues:
+    """The site values a version was submitted with (SR-16)."""
+    return SiteValues(
+        site_ref=frozen.site_id,
+        country=frozen.country,
+        scope1=frozen.site_scope1,
+        s2_location=frozen.site_s2_location,
+        allocation_key=AllocationKey(frozen.allocation_key),
+        total_output=frozen.total_output,
+        scrap_allowance_percent=frozen.scrap_allowance_percent,
+    )
+
+
+def _preview(version: DatasetVersion, item: DataRequestItem, stored: list[VersionLine]) -> str:
+    """The version alone through calc.formulas.hybrid with the active factor set at q = 1, in
+    CALC_CONTEXT (AK-606; 06 6.3). Not calculable: the text of E_PREVIEW_NOT_CALCULABLE."""
+    now = timezone.now()
+    inputs = factor_inputs(now)
+    if inputs is None:
+        return preview_text([PREVIEW_TEXTS["NO_FACTOR_SET"]])
+    year, end = item.data_year, dt.date(item.data_year, 12, 31)
+    frozen = version.site_year_version
+    country = default_country() if frozen is None else frozen.country
+    supplier_id = str(version.supplier_org_id)
+    site = None
+    if frozen is not None and version.scope1 is not None and version.s2_rest is not None:
+        site = SiteBlock(
+            data_year=year,
+            reference_period_end=end,
+            country=frozen.country,
+            scope1=version.scope1,
+            scope1_other=version.scope1_other,
+            scope1_basis=Scope1Basis.UNCONFIRMED,
+            s2_rest=version.s2_rest,
+        )
+    lines = tuple(
+        InputLine(
+            kind=LineKind.MATERIAL, material_key=line.material_id, mass_kg=line.mass_kg_per_unit
+        )
+        for line in stored
+    )
+    hybrid = HybridData(
+        trading_goods_confirmed=version.trading_goods_confirmed, site=site, lines=lines
+    )
+    calc_version = CalcVersion(
+        version=version.version, recorded_at=version.recorded_at, unit=version.unit, hybrid=hybrid
+    )
+    dataset = CalcDataset(
+        dataset_id=str(version.dataset_id),
+        part_id=str(item.part_id),
+        supplier_id=supplier_id,
+        data_year=year,
+        variant=Variant.HYBRID,
+        reference_period_end=end,
+        versions=(calc_version,),
+    )
+    part = Part(
+        part_id=str(item.part_id),
+        part_type=PartType.PURCHASED,
+        base_unit=item.base_unit,
+        kg_per_base_unit=item.kg_per_base_unit,
+        material=item.material_id,
+        supplier_id=supplier_id,
+    )
+    master = MasterData(
+        parts=(part,),
+        suppliers=(Supplier(supplier_id=supplier_id, country=country),),
+        datasets=(dataset,),
+        factor_set=inputs.factor_set,
+        factors=tuple(inputs.factors.values()),
+    )
+    params = RunParameters(
+        run_year=year, cutoff=now, cutoff_date=now.date(), default_country=default_country()
+    )
+    ctx = formulas.context(master, inputs.factor_set, params, pcf_end=end, pcf_start=None)
+    with localcontext(CALC_CONTEXT):
+        result = formulas.hybrid(ctx, dataset, calc_version, part, Decimal(1), country)
+        if isinstance(result, list):
+            return preview_text([unusable_reason(u) for u in result])
+        total = sum((c.emissions for c in result.components), Decimal(0))
+    name = f"{inputs.factor_set.factor_set_id} v{inputs.factor_set.version}"
+    return PREVIEW_TEXTS["PREVIEW"].format(total=plain(total), unit=version.unit, factor_set=name)
+
+
+def unusable_reason(unusable: Unusable) -> str:
+    if unusable.code is Code.DS_LINE_NO_FACTOR:
+        return PREVIEW_TEXTS["DS_LINE_NO_FACTOR"].format(line=unusable.line_no)
+    return PREVIEW_TEXTS["OTHER"].format(code=unusable.code.value)
+
+
+def preview_text(reasons: list[str]) -> str:
+    return PREVIEW_TEXTS["E_PREVIEW_NOT_CALCULABLE"].format(reasons="; ".join(reasons))
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovedVersion:
+    version_id: uuid.UUID
+    dataset_id: uuid.UUID
+    supplier_org_id: uuid.UUID
+    part_id: uuid.UUID
+    data_year: int
+    version: int
+    approved_at: dt.datetime
+
+
+def approved_versions(part_ids: Collection[uuid.UUID], year: int) -> tuple[ApprovedVersion, ...]:
+    """For the loader of P09 (05 5.1 S1, S2: only approved versions count): every approved
+    version of the datasets of the parts and data year, ordered by part and dataset, the latest
+    version first. P09 picks per dataset the version whose `approved_at` is on or before the
+    cutoff (K84-02), so a version approved after it must not hide an earlier one. Revocations
+    (G.7) are not written yet; P09 reads them with the loader. Callers are inside acting_as."""
+    rows = (
+        DatasetVersion.objects.filter(
+            dataset__part_id__in=part_ids, dataset__data_year=year, approved_at__isnull=False
+        )
+        .select_related("dataset")
+        .order_by("dataset__part_id", "dataset_id", "-version")
+    )
+    return tuple(
+        ApprovedVersion(
+            v.pk,
+            v.dataset_id,
+            v.supplier_org_id,
+            v.dataset.part_id,
+            v.dataset.data_year,
+            v.version,
+            v.approved_at,
+        )
+        for v in rows
+        if v.approved_at is not None
     )

@@ -6,6 +6,7 @@
 {% if organizations.may_import_erp %}<p><a href="{% url 'erp:import-upload' %}">ERP-Import</a></p>{% endif %}
 <p><a href="{% url 'suppliers:products' %}">Produkte und Datenanfragen</a></p>
 <p><a href="{% url 'suppliers:ranking' %}">Rangfolge nach Einkaufswert</a></p>
+<p><a href="{% url 'suppliers:reviews' %}">Prüfliste der eingereichten Angaben</a></p>
 {% if organizations.may_invite_bulk %}<p><a href="{% url 'erp:invitations-upload' %}">Sammeleinladung</a></p>{% endif %}
 {% if organizations.may_create %}<p><a href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a></p>{% endif %}
 {% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
