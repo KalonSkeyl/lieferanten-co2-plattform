@@ -1,0 +1,35 @@
+Kennzahl;Wert;Einheit;Erläuterung
+Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile;;;"Nicht enthalten: Dienstleistungen, Investitionsgüter, Hilfs- und Betriebsstoffe sowie Waren ohne Eintrag im Teilestamm; sie liegen außerhalb der Teilmenge produktionsbezogene Kaufteile, ihren Umfang zeigt der Anteil der erfassten Kaufteile am gesamten Einkauf. Grenzen innerhalb der Teilmenge: Positionen mit Durchschnittswerten enthalten nur die Materialherstellung (51,6 %); nicht erfasst sind Transport der Vormaterialien zum Lieferanten, Abfallbehandlung beim Lieferanten, Verpackung beim Lieferanten, externe Bearbeitung und Hilfsstoffe beim Lieferanten, soweit er sie nicht meldet, Emissionen aus Landnutzungsänderung und biogenes CO2; die Energie-Vorkette ist nur enthalten, wo sie erfasst ist: sie fehlt bei Lieferanten mit fertigen Standortwerten und beim Strom, wenn für das Standortland kein Vorkettenfaktor vorliegt oder Netz- und Vorkettenfaktor beide die Netzverluste enthalten; enthält keiner die Netzverluste, fehlen diese. Jahresvergleiche sagen nur eingeschränkt etwas aus: Die Plattform rechnet frühere Jahre nicht mit neuen Daten nach, ein Wechsel von Datenquellen oder Faktoren erscheint deshalb als Änderung der Emissionen; der Laufvergleich weist den Teil aus Teilen mit gleicher Datenart getrennt aus."
+Bezugsjahr;2025;;
+Stichtag;{cutoff};;
+Lauf-ID;{run_id};;
+Emissionen;123.097;t CO2e;
+Emissionen;123097;kg CO2e;
+davon doppelt gezählt aus Beistellung;0;kg CO2e;nicht abgezogen
+Anteil Lieferantendaten (ohne Zeilen-Rückfälle);48.4;%;
+davon Lieferanten-PCF;0;%;
+davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette);15.6;%;
+davon Einsatzstoffe aus Lieferanten-Mengen;32.8;%;
+Schätzanteil (nur Materialherstellung);51.6;%;
+Primärdatenanteil (PACT);0;%;
+Primärdatenanteil einschließlich Standortdaten der Lieferanten;0;%;
+Datenqualität (PACT);3;;technologisch
+Datenqualität (PACT);1.2;;geografisch
+Datenqualität (PACT);4.4;;zeitlich gegen 31.12.2025
+Abdeckung der erfassten Kaufteile nach Anzahl;100;%;
+Abdeckung der erfassten Kaufteile nach Einkaufswert;100;%;
+alle erfassten Kaufteile berechnet;ja;;
+Einkaufswert der nicht berechenbaren Kaufteile;0;EUR;
+Anteil an den importierten Einkaufsdaten;100;%;"Summe der importierten Einkaufswerte von 2025; Dienstleistungen und Investitionsgüter sind darin nicht enthalten"
+Faktorsatz;SEED;;Version 1
+Sekundärquellen;ProBas, Umweltbundesamt;;Metall\Aluminium-DE-2020, Revision 2020-09-15
+Sekundärquellen;ProBas, Umweltbundesamt;;Metall\Kupfer-DE-primär-2020, Revision 2020-09-15
+Sekundärquellen;ProBas, Umweltbundesamt;;Metall\Stahl-Blech-DE-2020, Revision 2020-09-15
+Sekundärquellen;Supplier-reported site values (grid factor source not reported);;2025
+Spanne der Datenjahre;2020 bis 2025;;
+Emissionsanteil älterer Daten;84.4;%;Datenjahr vor 2025 oder unbekannt
+GWP-Basen;keine bekannt;;
+Anteil mit unbekannter GWP-Basis;100;%;
+Warncode W_GWP_UNKNOWN;4;Kaufteile;
+Warncode W_NO_ENERGY_UPSTREAM;1;Kaufteile;
+Warncode W_S2_NO_RESIDUAL_MIX;1;Kaufteile;

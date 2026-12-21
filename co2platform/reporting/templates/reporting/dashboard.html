@@ -18,6 +18,7 @@
 </table>
 <p id="scope3-procurement">{{ tile.procurement_note }}</p>
 <p id="scope3-report-text">{{ tile.report_text }}</p>
+<p><a href="{% url 'reporting:report' %}">Bericht Scope 3 ansehen und erzeugen</a></p>
 {% if tile.comparison %}{% include "runs/_comparison.html" with page=tile %}{% endif %}
 {% if tile.hotspots %}{% include "runs/_hotspots.html" with page=tile %}{% endif %}
 {% endwith %}{% else %}

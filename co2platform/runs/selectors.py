@@ -197,6 +197,15 @@ class Scope3Values:
     top_n_value_share: Decimal | None
     top_n_complete: int
     value_share_supplier_data: Decimal | None
+    factor_set_id: str
+    factor_set_version: int
+    secondary_sources: tuple[tuple[str, str], ...]
+    data_years_unknown: bool
+    ipcc_bases: tuple[str, ...]
+    gwp_unknown_share: Decimal | None
+    warning_counts: tuple[tuple[str, int], ...]
+    customer_supplied_double_kg: Decimal | None
+    uncaptured_by_code: tuple[tuple[str, int, Decimal], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,10 +482,15 @@ def _count(value: Any) -> int | None:
 def scope3_result(run_id: uuid.UUID) -> Scope3Values | None:
     """The Scope 3 result of a run as raw values; None for a run without one (a product run, a
     failed or an unknown run). Inside acting_as."""
-    row = Scope3Result.objects.filter(run_id=run_id).select_related("run").first()
+    row = (
+        Scope3Result.objects.filter(run_id=run_id)
+        .select_related("run__factor_set_version__factor_set_ref")
+        .first()
+    )
     if row is None:
         return None
     report = row.report
+    version = row.run.factor_set_version
     return Scope3Values(
         run_id=run_id,
         run_year=row.run.run_year,
@@ -510,6 +524,17 @@ def scope3_result(run_id: uuid.UUID) -> Scope3Values | None:
         top_n_value_share=row.top_n_value_share,
         top_n_complete=row.top_n_complete,
         value_share_supplier_data=row.value_share_supplier_data,
+        factor_set_id=version.factor_set_ref.factor_set_id,
+        factor_set_version=version.version,
+        secondary_sources=tuple((s, d) for s, d in report.get("secondary_sources", [])),
+        data_years_unknown=bool(report.get("data_years_unknown")),
+        ipcc_bases=tuple(report.get("ipcc_bases", [])),
+        gwp_unknown_share=_optional(report.get("gwp_unknown_share")),
+        warning_counts=tuple((c, int(n)) for c, n in report.get("warning_counts", [])),
+        customer_supplied_double_kg=_optional(report.get("customer_supplied_double_kg")),
+        uncaptured_by_code=tuple(
+            (c, int(n), Decimal(v)) for c, n, v in report.get("uncaptured_by_code", [])
+        ),
     )
 
 

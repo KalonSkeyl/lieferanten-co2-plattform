@@ -239,3 +239,8 @@ operator_member = []
 title = "Berechnungslauf und Ergebnis ansehen"
 operator_admin = []
 operator_member = []
+
+[rows.RZ-89]
+title = "Bericht erzeugen"
+operator_admin = ["RUNC"]
+operator_member = ["RUNC"]

@@ -163,7 +163,7 @@ def latest_completed(run_type: str, product_id: uuid.UUID | None = None) -> uuid
     )
 
 
-def _reference_year() -> int:
+def reference_year() -> int:
     """B of 05 2.13 from the clock in Europe/Berlin: the year before today."""
     return timezone.localdate().year - 1
 
@@ -173,7 +173,7 @@ def _head(actor: Actor, start: _Start, batch_id: uuid.UUID | None) -> Run:
         run_type=start.run_type,
         batch_id=batch_id,
         product_id=start.product_id,
-        run_year=_reference_year(),
+        run_year=reference_year(),
         factor_set_version_id=start.factor_set_version_id,
         hotspot_n=start.settings.hotspot_n,
         top_supplier_n=start.settings.top_supplier_n,
@@ -215,7 +215,7 @@ def _t1(actor: Actor, head: Run) -> dt.datetime | None:
             if attempt == TRY_LOCK_RETRIES:
                 return None
             time.sleep(TRY_LOCK_PAUSE_S)
-        head.run_year = _reference_year()
+        head.run_year = reference_year()
         head.save(force_insert=True)
         RunEvent.objects.create(run=head, kind="started")
         return Run.objects.values_list("cutoff", flat=True).get(pk=head.pk)

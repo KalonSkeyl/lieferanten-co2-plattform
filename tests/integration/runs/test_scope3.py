@@ -375,10 +375,10 @@ def test_head_and_loader_take_the_reference_year_after_the_lock(
     the lock (here 1999) must not reach the head, for both run types."""
     admin, built = demo
     readings = itertools.chain([1999], itertools.repeat(built.data_year))
-    monkeypatch.setattr(services, "_reference_year", lambda: next(readings))
+    monkeypatch.setattr(services, "reference_year", lambda: next(readings))
     scope3 = start_scope3_run(admin)
     readings = itertools.chain([1999], itertools.repeat(built.data_year))
-    monkeypatch.setattr(services, "_reference_year", lambda: next(readings))
+    monkeypatch.setattr(services, "reference_year", lambda: next(readings))
     product = start_run(admin, built.product_id)
     with acting_as(admin):
         years = [Run.objects.get(pk=r).run_year for r in (scope3, product)]
@@ -393,7 +393,7 @@ def test_head_and_run_copy_of_both_run_types_carry_the_reference_year_of_the_hea
     year other than the one of the clock shows in the run copy, whose config the replay reads."""
     admin, built = demo
     other = built.data_year - 1
-    monkeypatch.setattr(services, "_reference_year", lambda: other)
+    monkeypatch.setattr(services, "reference_year", lambda: other)
     scope3 = start_scope3_run(admin)
     product = start_run(admin, built.product_id)
     with acting_as(admin):

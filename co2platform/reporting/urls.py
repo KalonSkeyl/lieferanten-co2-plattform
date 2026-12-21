@@ -10,4 +10,11 @@ app_name = "reporting"
 urlpatterns: list[URLPattern] = [
     path("operator/dashboard/", views.dashboard, name="dashboard"),
     path("operator/suppliers/progress/", views.progress, name="progress"),
+    path("operator/reports/scope3/", views.report, name="report"),
+    path("operator/reports/scope3/report.csv", views.report_create, name="report-create"),
+    path(
+        "operator/reports/scope3/<uuid:export_id>/report.csv",
+        views.report_download,
+        name="report-file",
+    ),
 ]
