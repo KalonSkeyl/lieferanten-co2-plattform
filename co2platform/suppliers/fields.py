@@ -2,9 +2,11 @@
 
 One function per field group; the form calls them now, the CSV rows of P07b call the same ones.
 Limits come from calc (05 2.6.1, 2.14, 11.7), so nothing that passes here makes a run answer
-RUN_INVALID_INPUT for a limit. Each function raises ValidationFailed with one text per field.
+RUN_INVALID_INPUT for a limit. Each function raises FieldErrors with one text per field.
 `check_draft` puts the groups together for a whole draft (K82-02), `mass_below_part` is the
-material balance of 05 2.6.3 (K82-01); P08 calls both when a part is submitted.
+material balance of 05 2.6.3 (K82-01); P08 calls both when a part is submitted. Every refusal
+carries the code of its text (`FieldErrors.codes`, `Finding.code`): the form shows the text, the
+CSV report of 03 GR-11 names the code as "Kennung" (Plan P07b D3).
 """
 
 from __future__ import annotations
@@ -93,15 +95,43 @@ LINE_FORM: Final[Mapping[str, str]] = {
 }
 
 
+class Errors(dict[str, str]):
+    """The text per field plus the code of each text (03 GR-11 "Kennung")."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.codes: dict[str, str] = {}
+
+    def add(self, field: str, code: str, text: str | None = None) -> None:
+        self[field] = TEXTS[code] if text is None else text
+        self.codes[field] = code
+
+
+class FieldErrors(ValidationFailed):
+    """ValidationFailed (422) whose fields also name their code; the CSV report reads `codes`."""
+
+    def __init__(self, errors: Errors) -> None:
+        super().__init__(errors)
+        self.codes = dict(errors.codes)
+
+
+def failed(field: str, code: str, text: str | None = None) -> FieldErrors:
+    """One refused field with its code; the text of TEXTS unless given."""
+    errors = Errors()
+    errors.add(field, code, text)
+    return FieldErrors(errors)
+
+
 @dataclass(frozen=True, slots=True)
 class Finding:
     """One result of `check_draft`: the step to fix it in, the form field, the text; a warning
-    does not stop a submission (05 7.4 "Art")."""
+    does not stop a submission (05 7.4 "Art"). `code` is the code of the text."""
 
     step: str
     field: str
     text: str
     warning: bool = False
+    code: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,23 +152,24 @@ def plain(value: Decimal) -> str:
     return format(value.normalize(), "f").replace(".", ",")
 
 
-def raw_errors(values: Mapping[str, str], fields: Collection[str]) -> dict[str, str]:
+def raw_errors(values: Mapping[str, str], fields: Collection[str]) -> Errors:
     """Control characters (GR-10 Nr. 10, also NUL, which jsonb refuses) and overlong raw values
     before anything is stored, even a draft."""
-    errors: dict[str, str] = {}
+    errors = Errors()
     for field in fields:
         text = values.get(field, "")
         if csvio.has_control_character(text):
-            errors[field] = TEXTS["VAL_TEXT_CONTROL_CHAR"]
+            errors.add(field, "VAL_TEXT_CONTROL_CHAR")
         elif len(text) > RAW_MAX:
-            errors[field] = TEXTS["VAL_TEXT_LENGTH"].format(label="Eingabe", min=0, max=RAW_MAX)
+            length = TEXTS["VAL_TEXT_LENGTH"].format(label="Eingabe", min=0, max=RAW_MAX)
+            errors.add(field, "VAL_TEXT_LENGTH", length)
     return errors
 
 
 def _number(
     values: Mapping[str, str],
     field: str,
-    errors: dict[str, str],
+    errors: Errors,
     *,
     scale: int,
     maximum: Decimal,
@@ -150,18 +181,17 @@ def _number(
         return None
     if not text:
         if required:
-            errors[field] = TEXTS["VAL_REQUIRED"]
+            errors.add(field, "VAL_REQUIRED")
         return None
     try:
         value = csvio.parse_number(text, scale=scale, minimum=Decimal(0), maximum=maximum)
     except csvio.NumberError as error:
         out_of_range = positive and error.code == "VAL_RANGE"
-        errors[field] = (
-            TEXTS["VAL_POSITIVE"].format(max=plain(maximum)) if out_of_range else error.text
-        )
+        text = TEXTS["VAL_POSITIVE"].format(max=plain(maximum)) if out_of_range else error.text
+        errors.add(field, error.code, text)
         return None
     if positive and value == 0:
-        errors[field] = TEXTS["VAL_POSITIVE"].format(max=plain(maximum))
+        errors.add(field, "VAL_RANGE", TEXTS["VAL_POSITIVE"].format(max=plain(maximum)))
         return None
     return value
 
@@ -172,18 +202,19 @@ def clean_site(values: Mapping[str, str]) -> SiteValues:
     errors = raw_errors(values, (*fields, "total_output", "scrap_allowance_percent"))
     site_ref = values.get("site_ref", "").strip()
     if "site_ref" not in errors and not 1 <= len(site_ref) <= SITE_REF_MAX:
-        label = "Standort"
-        errors["site_ref"] = TEXTS["VAL_TEXT_LENGTH"].format(label=label, min=1, max=SITE_REF_MAX)
+        text = TEXTS["VAL_TEXT_LENGTH"].format(label="Standort", min=1, max=SITE_REF_MAX)
+        errors.add("site_ref", "VAL_TEXT_LENGTH", text)
     country = values.get("country", "").strip()
     if "country" not in errors and not COUNTRY.fullmatch(country):
-        errors["country"] = TEXTS["VAL_COUNTRY"]
+        errors.add("country", "VAL_COUNTRY")
     scope1 = _number(values, "site_scope1", errors, scale=6, maximum=MAX_SITE_VALUE, positive=False)
     s2 = _number(
         values, "site_scope2_location", errors, scale=6, maximum=MAX_SITE_VALUE, positive=False
     )
     key_text = values.get("allocation_key", "")
     if "allocation_key" not in errors and key_text not in KEYS:
-        errors["allocation_key"] = TEXTS["VAL_ENUM"].format(choices=", ".join(KEYS.values()))
+        text = TEXTS["VAL_ENUM"].format(choices=", ".join(KEYS.values()))
+        errors.add("allocation_key", "VAL_ENUM", text)
     total = _number(values, "total_output", errors, scale=6, maximum=MAX_SITE_VALUE, positive=True)
     scrap = _number(
         values,
@@ -195,7 +226,7 @@ def clean_site(values: Mapping[str, str]) -> SiteValues:
         required=False,
     )
     if errors or scope1 is None or s2 is None or total is None:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
     return SiteValues(
         site_ref,
         country,
@@ -211,7 +242,7 @@ def clean_path(values: Mapping[str, str]) -> str:
     """Step 1 (03 E.3); P07a offers hybrid_site and trade_goods (D5)."""
     path = values.get("entry_path", "")
     if path not in PATHS:
-        raise ValidationFailed({"entry_path": TEXTS["E_PATH_REQUIRED"]})
+        raise failed("entry_path", "E_PATH_REQUIRED")
     return path
 
 
@@ -233,7 +264,7 @@ def clean_share(values: Mapping[str, str], *, key: AllocationKey) -> Allocation:
         required=False,
     )
     if errors or output is None:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
     return Allocation(part_output=output, units_per_year=units)
 
 
@@ -255,15 +286,16 @@ def check_share(
             part_mass=part_weight(part_mass, unit),
         )
         share = allocation_share((*others, allocation), site.total_output)
-    errors: dict[str, str] = {}
+    errors = Errors()
     for code in codes:
-        if code.is_warning:
+        field = ALLOC_FIELDS.get(code, "part_output")
+        if code.is_warning or field in errors:
             continue
         total = plain(site.total_output)
         text = TEXTS.get(code, code.value).format(unit=unit, total=total, share=plain(share))
-        errors.setdefault(ALLOC_FIELDS.get(code, "part_output"), text)
+        errors.add(field, code.value, text)
     if errors:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
     return tuple(TEXTS[code] for code in codes if code.is_warning)
 
 
@@ -272,12 +304,12 @@ def clean_line(values: Mapping[str, str], *, materials: Collection[str]) -> tupl
     errors = raw_errors(values, ("material", "mass_kg_per_unit"))
     material = values.get("material", "").strip()
     if "material" not in errors and not material:
-        errors["material"] = TEXTS["VAL_REQUIRED"]
+        errors.add("material", "VAL_REQUIRED")
     elif "material" not in errors and material not in materials:
-        errors["material"] = TEXTS["E_MATERIAL_UNKNOWN"]
+        errors.add("material", "E_MATERIAL_UNKNOWN")
     mass = _number(values, "mass_kg_per_unit", errors, scale=6, maximum=MAX_PER_UNIT, positive=True)
     if errors or mass is None:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
     return material, mass
 
 
@@ -286,17 +318,15 @@ def line_field(line_id: int, form: str) -> str:
     return f"line-{line_id}-{form}"
 
 
-def line_errors(
-    line_id: int, values: Mapping[str, str], *, materials: Collection[str]
-) -> dict[str, str]:
+def line_errors(line_id: int, values: Mapping[str, str], *, materials: Collection[str]) -> Errors:
     """The errors of one line under the form field names (`line-3-material_key`)."""
+    errors = Errors()
     try:
         clean_line(values, materials=materials)
-    except ValidationFailed as error:
-        return {
-            line_field(line_id, LINE_FORM[name]): text for name, text in error.violations.items()
-        }
-    return {}
+    except FieldErrors as error:
+        for name, text in error.violations.items():
+            errors.add(line_field(line_id, LINE_FORM[name]), error.codes[name], text)
+    return errors
 
 
 def part_weight(part_mass: Decimal | None, base_unit: str) -> Decimal | None:
@@ -330,22 +360,26 @@ def check_draft(
     stored or refused here; the form shows the list, P08 refuses a submission with errors."""
     try:
         path = clean_path(raw)
-    except ValidationFailed as error:
-        return tuple(Finding("path", name, text) for name, text in error.violations.items())
+    except FieldErrors as error:
+        return tuple(
+            Finding("path", name, text, code=error.codes[name])
+            for name, text in error.violations.items()
+        )
     found: list[Finding] = []
     if path == "hybrid_site":
         if site is None:
             text = TEXTS["E_SITE_DATASET_MISSING"].format(year=year)
-            found.append(Finding("path", "entry_path", text))
+            found.append(Finding("path", "entry_path", text, code="E_SITE_DATASET_MISSING"))
         else:
             found += _share_findings(raw, site, others, part_mass, base_unit)
     if not lines:
-        found.append(Finding("materials", "lines", TEXTS["E_LINES_MISSING"]))
-        return tuple(found)
+        missing = Finding("materials", "lines", TEXTS["E_LINES_MISSING"], code="E_LINES_MISSING")
+        return (*found, missing)
     line_found = [
-        Finding("materials", name, text)
+        Finding("materials", name, text, code=errors.codes[name])
         for line_id, values in lines
-        for name, text in line_errors(line_id, values, materials=materials).items()
+        for errors in (line_errors(line_id, values, materials=materials),)
+        for name, text in errors.items()
     ]
     found += line_found
     if not line_found:
@@ -355,7 +389,7 @@ def check_draft(
             with localcontext(CALC_CONTEXT):
                 total = exact_sum(masses)
             text = TEXTS["E_MASS_BELOW_PART"].format(total=plain(total), weight=plain(weight))
-            found.append(Finding("materials", "lines", text))
+            found.append(Finding("materials", "lines", text, code="E_MASS_BELOW_PART"))
     return tuple(found)
 
 
@@ -371,6 +405,14 @@ def _share_findings(
         warnings = check_share(
             allocation, site=site, others=others, part_mass=part_mass, unit=base_unit
         )
-    except ValidationFailed as error:
-        return [Finding("share", name, text) for name, text in error.violations.items()]
-    return [Finding("share", "part_output", text, warning=True) for text in warnings]
+    except FieldErrors as error:
+        return [
+            Finding("share", name, text, code=error.codes[name])
+            for name, text in error.violations.items()
+        ]
+    return [
+        Finding(
+            "share", "part_output", text, warning=True, code=AllocCode.ALLOC_MASS_MISMATCH.value
+        )
+        for text in warnings
+    ]

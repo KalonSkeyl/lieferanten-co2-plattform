@@ -36,6 +36,7 @@ from co2platform.suppliers.fields import (
     LINE_FORM,
     LINES_MAX,
     TEXTS,
+    FieldErrors,
     Finding,
     SiteValues,
     check_draft,
@@ -43,6 +44,7 @@ from co2platform.suppliers.fields import (
     clean_path,
     clean_share,
     clean_site,
+    failed,
     line_errors,
     line_field,
     plain,
@@ -182,7 +184,7 @@ def start_page(actor: Actor, request_id: uuid.UUID) -> StartPage:
     """03 E.1 Nr. 1, 4 and 5 for one request: header, site year state and the parts."""
     authorize(actor, "RZ-40")
     with acting_as(actor):
-        request = _request(request_id)
+        request = request_of(request_id)
         items = list(
             DataRequestItem.objects.filter(data_request=request, cancelled_at=None).order_by(
                 "part_no"
@@ -246,7 +248,7 @@ def request_list(actor: Actor) -> tuple[RequestRow, ...]:
 def site_year_page(actor: Actor, request_id: uuid.UUID) -> SiteYearPage:
     authorize(actor, "RZ-65")
     with acting_as(actor):
-        request = _request(request_id)
+        request = request_of(request_id)
         site = _site_year(request.data_year)
     if site is None:
         defaults = {"site_ref": "Hauptstandort", "allocation_key": AllocationKey.MASS.value}
@@ -262,7 +264,7 @@ def save_site_year(actor: Actor, request_id: uuid.UUID, values: Mapping[str, str
     with acting_as(actor):
         # D4 wants one site year per organization and year: concurrent first saves queue here
         accounts.lock_supplier_org(actor.org_id)
-        request = _request(request_id)
+        request = request_of(request_id)
         site = _site_year(request.data_year)
         if site is not None:
             values = {**values, "site_ref": site.site_id}
@@ -298,7 +300,7 @@ def entry_page(
         request, item = _item(request_id, item_id)
         draft = DatasetDraft.objects.filter(data_request_item=item).first()
         content = {} if draft is None else dict(draft.content)
-        site = _site_values(request.data_year)
+        site = site_values(request.data_year)
         materials = material_choices()
         found = _findings(request, item, content) if step in ("materials", "summary") else ()
     path = str(content.get("entry_path", ""))
@@ -350,13 +352,13 @@ def draft_findings(actor: Actor, request_id: uuid.UUID, item_id: uuid.UUID) -> t
 def _findings(
     request: DataRequest, item: DataRequestItem, content: Mapping[str, object]
 ) -> tuple[Finding, ...]:
-    site = _site_values(request.data_year)
+    site = site_values(request.data_year)
     others = () if site is None else _other_allocations(item, site.allocation_key)
     return check_draft(
         {key: str(value) for key, value in content.items() if isinstance(value, str)},
         [
             (int(str(line["line_id"])), {k: str(v) for k, v in line.items()})
-            for line in _lines(content)
+            for line in draft_lines(content)
         ],
         site=site,
         year=request.data_year,
@@ -384,7 +386,7 @@ def save_entry(
     ]
     errors = raw_errors(values, fields)
     if errors:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
     seen = _seen(values)
     with acting_as(actor):
         request, item = _item(request_id, item_id)
@@ -415,7 +417,7 @@ def _apply(
     if "entry_path" in STEP_FIELDS[step] and values.get("entry_path", ""):
         clean_path(values)  # the CHECK of the draft and the column length are no input check
     content = {**content, **{f: values.get(f, "") for f in STEP_FIELDS[step] if f in values}}
-    lines = [dict(line) for line in _lines(content)]
+    lines = [dict(line) for line in draft_lines(content)]
     if step == "materials":
         for line in lines:
             line_id = line["line_id"]
@@ -427,7 +429,7 @@ def _apply(
     action, line_action, line_id, add_id = found[1], found[2], found[3], found[4]
     if add_id is not None:
         if len(lines) >= LINES_MAX:
-            raise ValidationFailed({"lines": TEXTS["E_LINES_TOO_MANY"]})
+            raise failed("lines", "E_LINES_TOO_MANY")
         lines.append(
             {
                 "line_id": int(add_id),
@@ -474,16 +476,15 @@ def _check_step(
     raw = {key: str(value) for key, value in content.items() if isinstance(value, str)}
     if step == "path":
         path = clean_path(raw)
-        if path == "hybrid_site" and _site_values(request.data_year) is None:
+        if path == "hybrid_site" and site_values(request.data_year) is None:
             text = TEXTS["E_SITE_DATASET_MISSING"].format(year=request.data_year)
-            raise ValidationFailed({"entry_path": text})
+            raise failed("entry_path", "E_SITE_DATASET_MISSING", text)
         return ()
     if step == "share":
-        site = _site_values(request.data_year)
+        site = site_values(request.data_year)
         if site is None:
-            raise ValidationFailed(
-                {"part_output": TEXTS["E_SITE_DATASET_MISSING"].format(year=request.data_year)}
-            )
+            text = TEXTS["E_SITE_DATASET_MISSING"].format(year=request.data_year)
+            raise failed("part_output", "E_SITE_DATASET_MISSING", text)
         allocation = clean_share(raw, key=site.allocation_key)
         others = _other_allocations(item, site.allocation_key)
         return check_share(
@@ -495,7 +496,7 @@ def _check_step(
         )
     if step == "materials":
         if not lines:
-            raise ValidationFailed({"lines": TEXTS["E_LINES_MISSING"]})
+            raise failed("lines", "E_LINES_MISSING")
         for line in lines:
             _check_line(line, int(str(line["line_id"])))
     return ()
@@ -505,17 +506,21 @@ def _check_line(line: Mapping[str, object], line_id: int) -> None:
     keys = {key for key, _ in material_choices()}
     errors = line_errors(line_id, {k: str(v) for k, v in line.items()}, materials=keys)
     if errors:
-        raise ValidationFailed(errors)
+        raise FieldErrors(errors)
 
 
 def _first_line(
     content: Mapping[str, object], request: DataRequest, item: DataRequestItem
 ) -> dict[str, object]:
+    path = str(content.get("entry_path", ""))
+    return prefill_line(item, site_values(request.data_year), path=path)
+
+
+def prefill_line(item: DataRequestItem, site: SiteValues | None, *, path: str) -> dict[str, object]:
     """03 E.7: material and weight from the operator's part master, the input mass with the
-    scrap allowance of the site year for hybrid_site."""
+    scrap allowance of the site year for hybrid_site; the form and the CSV template use it."""
     mass = item.kg_per_base_unit
-    site = _site_values(request.data_year)
-    if mass is not None and site is not None and content.get("entry_path") == "hybrid_site":
+    if mass is not None and site is not None and path == "hybrid_site":
         factor = 1 + site.scrap_allowance_percent / 100
         mass = (mass * factor).quantize(MASS_STEP, rounding=ROUND_HALF_UP)
     return {
@@ -604,18 +609,20 @@ def _dataset(actor: Actor, item: DataRequestItem) -> uuid.UUID:
 def _repeated(found: re.Match[str], content: Mapping[str, object]) -> bool:
     """Q-30 and 07 2.3: only `line_add` of a line that exists and `line_delete` of a line that
     is gone answer success without a change; `line_save` of a missing line is a stale page."""
-    known = {int(str(line["line_id"])) for line in _lines(content)}
+    known = {int(str(line["line_id"])) for line in draft_lines(content)}
     if found[4] is not None:
         return int(found[4]) < int(str(content.get("next_line_id", 1)))
     return found[2] == "delete" and int(found[3]) not in known
 
 
-def _lines(content: Mapping[str, object]) -> list[Mapping[str, object]]:
+def draft_lines(content: Mapping[str, object]) -> list[Mapping[str, object]]:
+    """The lines of a draft document; anything that is not a line is left out."""
     lines = content.get("lines", [])
     return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
 
 
-def _request(request_id: uuid.UUID) -> DataRequest:
+def request_of(request_id: uuid.UUID) -> DataRequest:
+    """The request if the caller sees it (RLS), else 404; callers are inside acting_as."""
     request = DataRequest.objects.filter(pk=request_id).first()
     if request is None:
         raise NotFound()
@@ -623,7 +630,7 @@ def _request(request_id: uuid.UUID) -> DataRequest:
 
 
 def _item(request_id: uuid.UUID, item_id: uuid.UUID) -> tuple[DataRequest, DataRequestItem]:
-    request = _request(request_id)
+    request = request_of(request_id)
     item = DataRequestItem.objects.filter(pk=item_id, data_request=request).first()
     if item is None:
         raise NotFound()
@@ -644,7 +651,8 @@ def _site_year(year: int) -> SiteYear | None:
     return SiteYear.objects.filter(data_year=year).order_by("site_id").first()
 
 
-def _site_values(year: int) -> SiteValues | None:
+def site_values(year: int) -> SiteValues | None:
+    """The checked values of the one site year of the year (P07a D4); None without one."""
     site = _site_year(year)
     if site is None:
         return None
