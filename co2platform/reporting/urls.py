@@ -9,4 +9,5 @@ from co2platform.reporting import views
 app_name = "reporting"
 urlpatterns: list[URLPattern] = [
     path("operator/dashboard/", views.dashboard, name="dashboard"),
+    path("operator/suppliers/progress/", views.progress, name="progress"),
 ]

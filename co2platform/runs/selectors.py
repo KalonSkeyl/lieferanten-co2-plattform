@@ -193,6 +193,25 @@ class Scope3Values:
     input_lines_total: int | None
     input_lines_prefill_unchanged: int | None
     hotspot_n: int
+    top_supplier_n: int
+    top_n_value_share: Decimal | None
+    top_n_complete: int
+    value_share_supplier_data: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class RankValues:
+    """One supplier of the ranking of a Scope 3 run as raw values (05 9.2, REQ-046)."""
+
+    rank: int
+    supplier_org_id: uuid.UUID
+    value_eur: Decimal
+    share_value: Decimal | None
+    cum_share_value: Decimal | None
+    value_covered: Decimal
+    supplier_data_status: str
+    parts_supplier_data: int
+    parts_total: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -487,6 +506,31 @@ def scope3_result(run_id: uuid.UUID) -> Scope3Values | None:
         input_lines_total=_count(report.get("input_lines_total")),
         input_lines_prefill_unchanged=_count(report.get("input_lines_prefill_unchanged")),
         hotspot_n=row.run.hotspot_n,
+        top_supplier_n=row.run.top_supplier_n,
+        top_n_value_share=row.top_n_value_share,
+        top_n_complete=row.top_n_complete,
+        value_share_supplier_data=row.value_share_supplier_data,
+    )
+
+
+def supplier_ranks(run_id: uuid.UUID, limit: int) -> tuple[RankValues, ...]:
+    """The first `limit` suppliers of the ranking of a Scope 3 run by rank (05 9.2; the target
+    tracking of reporting reads the Top-n with n = top_supplier_n of the run, Plan P10a). Inside
+    acting_as."""
+    rows = SupplierRank.objects.filter(run_id=run_id, rank__lte=limit).order_by("rank")
+    return tuple(
+        RankValues(
+            rank=row.rank,
+            supplier_org_id=row.supplier_org_id,
+            value_eur=row.value_eur,
+            share_value=row.share_value,
+            cum_share_value=row.cum_share_value,
+            value_covered=row.value_covered,
+            supplier_data_status=row.supplier_data_status,
+            parts_supplier_data=row.parts_supplier_data,
+            parts_total=row.parts_total,
+        )
+        for row in rows
     )
 
 

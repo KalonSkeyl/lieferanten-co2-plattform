@@ -1,7 +1,7 @@
 {% extends "platform/base.html" %}
 {% block title %}Übersicht{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>
+<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a> · <a href="{% url 'reporting:progress' %}">Zielverfolgung Top-Lieferanten</a></p>
 <h1>Übersicht</h1>
 <h2 id="scope3-title">Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</h2>
 {% if page.scope3 %}{% with tile=page.scope3 %}
