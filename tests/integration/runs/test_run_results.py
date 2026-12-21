@@ -162,6 +162,8 @@ def test_the_run_page_shows_shares_comparison_hotspots_and_positions(
     assert "<dd>45,1 %</dd>" in page
     assert '<th scope="row">nur Durchschnittswerte (Materialgrenze)</th><td>46,30</td>' in page
     assert '<th scope="row">Differenz zum Durchschnittswert</th><td>0,00</td>' in page
+    assert '<th scope="row">PCF</th><td>54,30</td>' in page
+    assert "zwei Schätzungen desselben Produkts aus" in page
     assert "<caption>Hotspots nach Material</caption>" in page
     assert (
         '<th scope="row">aluminium_primary</th><td>23,20</td><td>42,7 %</td><td>42,7 %</td>'
@@ -267,7 +269,7 @@ def test_kg_values_have_a_decimal_comma_and_a_point_between_thousands() -> None:
             )
         )
     )
-    assert rows["mit Lieferantendaten"] == "123.097,00"
+    assert rows["PCF"] == "123.097,00"
     assert rows["nur Durchschnittswerte (Materialgrenze)"] == "103.105,00"
     assert rows["Differenz zum Durchschnittswert"] == "792,00"
     page = result_page(

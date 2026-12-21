@@ -1,7 +1,7 @@
 {% extends "platform/base.html" %}
 {% block title %}Berechnung {{ page.product_no }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>
+<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>
 <h1>Berechnung {{ page.product_no }}</h1>
 <dl id="run-head">
 <dt>Status</dt><dd id="run-status">{{ page.status }}</dd>
@@ -28,4 +28,5 @@
 <h2>Nicht nutzbare Daten</h2>
 {% if page.reasons %}<ul id="run-reasons">{% for reason in page.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p id="run-reasons">Keine.</p>{% endif %}
 {% endif %}
+{% if page.scope3 %}{% include "runs/_scope3.html" %}{% endif %}
 {% endblock %}

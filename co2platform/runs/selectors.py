@@ -13,16 +13,24 @@ from typing import Any, Final
 
 from django.utils import timezone
 
-from co2platform.accounts.policy import authorize
+from co2platform.accounts.policy import authorize, can
 from co2platform.accounts.selectors import list_organizations
 from co2platform.calc.indicators import shown_hotspots
 from co2platform.calc.numbers import CALC_CONTEXT, HUNDRED, PERCENT_SCALE, div, quantize
 from co2platform.calc.types import HotspotGroup
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import TEXTS, NotFound
-from co2platform.runs.models import Hotspot, PositionResult, ProductResult, Run, RunEvent
-from co2platform.runs.results import PRODUCT_DIMENSIONS
-from co2platform.runs.services import VIEW_ROW, run_status
+from co2platform.runs.models import (
+    Hotspot,
+    PositionResult,
+    ProductResult,
+    Run,
+    RunEvent,
+    Scope3Result,
+    SupplierRank,
+)
+from co2platform.runs.results import PRODUCT_DIMENSIONS, SCOPE3_DIMENSIONS
+from co2platform.runs.services import SCOPE3_ROW, VIEW_ROW, RunStatus, run_status
 
 STATUS_TEXTS: Final = {
     "running": "läuft",
@@ -69,11 +77,19 @@ DIMENSION_TEXTS: Final = {
     "material": "Material",
 }
 NO_SUPPLIER: Final = "ohne Lieferant"
+# JSON columns of a position row that no page shows; the reasons of a product page need
+# `candidates`, a Scope 3 page has no reasons (P09b review K86-08, no paging of positions).
+UNSHOWN_COLUMNS: Final = ("components", "details")
+# The run list (03 I.3 Laufliste, Plan P09b D11): newest first, at most RUN_LIST_MAX runs.
+RUN_LIST_MAX: Final = 50
+SCOPE3_SUBJECT: Final = "Scope 3 Kategorie 1"
+# 05 9.2 supplier_data_status in German.
+DATA_STATUS_TEXTS: Final = {"complete": "vollständig", "partial": "teilweise", "none": "keine"}
 # 03 I.5 Nr. 4 with the labels of 05 8.9.
 COMPARISON_LABELS: Final = (
     ("v", "nur Durchschnittswerte (Materialgrenze)"),
     ("f", "zusätzlich erfasst: Fertigung beim Lieferanten (im Durchschnittswert nicht enthalten)"),
-    ("p", "mit Lieferantendaten"),
+    ("p", "PCF"),
     ("delta", "Differenz zum Durchschnittswert"),
     ("delta_pcf", "davon Positionen mit Lieferanten-PCF"),
     ("delta_hybrid", "davon Positionen mit Standortwerten und Einsatzliste"),
@@ -124,6 +140,43 @@ class PositionRow:
 
 
 @dataclass(frozen=True, slots=True)
+class RankRow:
+    rank: int
+    supplier: str
+    value: str
+    share: str
+    status: str
+    parts: str
+
+
+@dataclass(frozen=True, slots=True)
+class Scope3Figures:
+    """The figures of a Scope 3 run without a place in the product page (05 9.1, 9.2)."""
+
+    total: str
+    value_total: str
+    uncaptured: str
+    ranks: tuple[RankRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RunListRow:
+    run_id: uuid.UUID
+    started: dt.datetime
+    subject: str
+    run_year: int
+    triggered_by: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunList:
+    rows: tuple[RunListRow, ...]
+    truncated: bool
+    may_start_scope3: bool
+
+
+@dataclass(frozen=True, slots=True)
 class RunPage:
     run_id: uuid.UUID
     product_no: str
@@ -145,6 +198,7 @@ class RunPage:
     comparison: tuple[tuple[str, str], ...] = ()
     hotspots: tuple[HotspotTable, ...] = ()
     positions: tuple[PositionRow, ...] = ()
+    scope3: Scope3Figures | None = None
 
 
 def _number(value: Decimal | None, scale: int) -> str | None:
@@ -212,9 +266,13 @@ def reasons(result: ProductResult, positions: Sequence[PositionResult] = ()) -> 
     return tuple(found)
 
 
-def comparison_rows(values: Comparison) -> tuple[tuple[str, str], ...]:
-    """The labelled values of 03 I.5 Nr. 4; delta_rel after the difference."""
-    rows = [(label, _kg(getattr(values, name))) for name, label in COMPARISON_LABELS]
+def comparison_rows(values: Comparison, total: str = "PCF") -> tuple[tuple[str, str], ...]:
+    """The labelled values of 03 I.5 Nr. 4; delta_rel after the difference. P is called `total`
+    (the PCF of a product, the sum of a Scope 3 run)."""
+    rows = [
+        (total if name == "p" else label, _kg(getattr(values, name)))
+        for name, label in COMPARISON_LABELS
+    ]
     rows.insert(4, ("Differenz zum Durchschnittswert in %", _percent(values.delta_rel)))
     return tuple(rows)
 
@@ -383,6 +441,60 @@ def position_rows(
     )
 
 
+def scope3_page(
+    page: RunPage,
+    result: Scope3Result,
+    ranks: Sequence[SupplierRank],
+    positions: Sequence[PositionResult],
+    hotspots: Sequence[Hotspot],
+    *,
+    hotspot_n: int,
+    names: Mapping[str, str],
+) -> RunPage:
+    """03 I.2 "Scope 3 berechnen" (Plan P09b D11): the sum of 05 9.1, the shares of 05 9.3, the
+    comparison of 05 6.5 over the parts of P_B, hotspots by part, supplier and material, the
+    ranking of 05 9.2 and one row per part. The value in t for the report is P10."""
+    total = result.scope3_cat1_kg
+    comparison = comparison_of(
+        [
+            (p.data_origin, p.e_k, p.f_k, p.v_k)
+            for p in positions
+            if p.data_origin != "not_calculable"
+        ]
+    )
+    return replace(
+        page,
+        est_share=_percent(result.est_share),
+        pds=_percent(result.pds_percent),
+        pds_sites=_percent(result.pds_sites_percent),
+        sd_share=_percent(result.sd_share),
+        sd_pcf=_metric_percent(result.report, "share_pcf"),
+        sd_site=_metric_percent(result.report, "share_site"),
+        sd_inputs=_metric_percent(result.report, "share_inputs"),
+        comparison=() if comparison is None else comparison_rows(comparison, SCOPE3_SUBJECT),
+        hotspots=()
+        if total is None
+        else hotspot_tables(hotspots, total, hotspot_n, SCOPE3_DIMENSIONS, names),
+        positions=position_rows(positions, names),
+        scope3=Scope3Figures(
+            total=f"{_kg(total)} kg CO2e",
+            value_total=f"{_number(result.v_total_eur, 2)} EUR",
+            uncaptured=f"{_number(result.uncaptured_value_eur, 2)} EUR",
+            ranks=tuple(
+                RankRow(
+                    rank=r.rank,
+                    supplier=names.get(str(r.supplier_org_id), str(r.supplier_org_id)),
+                    value=str(_number(r.value_eur, 2)),
+                    share=_percent(r.share_value),
+                    status=DATA_STATUS_TEXTS[r.supplier_data_status],
+                    parts=f"{r.parts_supplier_data} von {r.parts_total}",
+                )
+                for r in ranks
+            ),
+        ),
+    )
+
+
 def supplier_names(actor: Actor) -> dict[str, str]:
     """Names of the supplier organizations by their id as text (hotspot key, 04 runs_hotspot)."""
     return {str(row.id): row.name for row in list_organizations(actor).rows}
@@ -426,6 +538,47 @@ def result_page(
     )
 
 
+def _status_text(state: RunStatus) -> str:
+    if state.code == "RUN_INTERRUPTED":
+        return STATUS_TEXTS["interrupted"]
+    return STATUS_TEXTS[state.status].format(reason=state.code)
+
+
+def _subject(run: Run) -> str:
+    if run.run_type == "scope3" or run.product is None:
+        return SCOPE3_SUBJECT
+    return f"Produkt {run.product.product_no}"
+
+
+def run_list(actor: Actor) -> RunList:
+    """03 I.3 Laufliste over all runs (Plan P09b D11): newest first, at most RUN_LIST_MAX, with
+    start, subject, B, trigger and the state of 05 10.4; failed runs stay visible."""
+    authorize(actor, VIEW_ROW)
+    with acting_as(actor):
+        runs = list(
+            Run.objects.select_related("product", "created_by").order_by("-created_at", "-id")[
+                : RUN_LIST_MAX + 1
+            ]
+        )
+        shown = runs[:RUN_LIST_MAX]
+        events: dict[uuid.UUID, list[RunEvent]] = {run.pk: [] for run in shown}
+        for event in RunEvent.objects.filter(run_id__in=list(events)):
+            events[event.run_id].append(event)
+    now = timezone.now()
+    rows = tuple(
+        RunListRow(
+            run_id=run.pk,
+            started=run.created_at,
+            subject=_subject(run),
+            run_year=run.run_year,
+            triggered_by=run.created_by.email,
+            status=_status_text(run_status(run, events[run.pk], now)),
+        )
+        for run in shown
+    )
+    return RunList(rows, len(runs) > RUN_LIST_MAX, can(actor, SCOPE3_ROW))
+
+
 def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
     authorize(actor, VIEW_ROW)
     with acting_as(actor):
@@ -434,25 +587,24 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
             raise NotFound()
         events = list(RunEvent.objects.filter(run=run))
         result = ProductResult.objects.filter(run=run).first()
+        scope3 = Scope3Result.objects.filter(run=run).first()
+        ranks = list(SupplierRank.objects.filter(run=run).order_by("rank"))
         positions = list(
             PositionResult.objects.filter(run=run)
             .select_related("part")
-            .defer("components", "details")
+            .defer(*(UNSHOWN_COLUMNS if scope3 is None else (*UNSHOWN_COLUMNS, "candidates")))
             .order_by("seq")
         )
         hotspots = list(Hotspot.objects.filter(run=run).order_by("dimension", "rank"))
     state = run_status(run, events, timezone.now())
-    status = (
-        STATUS_TEXTS["interrupted"]
-        if state.code == "RUN_INTERRUPTED"
-        else STATUS_TEXTS[state.status].format(reason=state.code)
-    )
     page = RunPage(
         run_id=run.pk,
-        product_no="" if run.product is None else run.product.product_no,
+        product_no="Scope 3"
+        if run.run_type == "scope3" or run.product is None
+        else run.product.product_no,
         cutoff=run.cutoff,
         run_year=run.run_year,
-        status=status,
+        status=_status_text(state),
         failure=_failure(
             state.code, state.detail, run.time_budget_s, product=run.run_type == "product"
         ),
@@ -462,6 +614,11 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
         est_share=None,
         reasons=(),
     )
+    if scope3 is not None:
+        names = supplier_names(actor)
+        return scope3_page(
+            page, scope3, ranks, positions, hotspots, hotspot_n=run.hotspot_n, names=names
+        )
     if result is None:
         return page
     names = supplier_names(actor)

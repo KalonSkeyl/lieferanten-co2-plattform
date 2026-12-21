@@ -5,5 +5,5 @@
 {% for label, value in page.comparison %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>
 {% endfor %}</tbody>
 </table>
-<p>Δ = P − F − V = Δ_pcf + Δ_hybrid. Die Differenz vergleicht zwei Schätzungen desselben Produkts aus verschiedenen Datenquellen (Systemgrenze, Strominstrumente, GWP-Basis, Faktorjahr). Ein negativer Wert ist kein Beleg für eine Emissionsminderung, ein positiver keiner für eine Erhöhung.</p>
+<p>Δ = P − F − V = Δ_pcf + Δ_hybrid. Die Differenz vergleicht zwei Schätzungen {% if page.scope3 %}derselben Teile{% else %}desselben Produkts{% endif %} aus verschiedenen Datenquellen (Systemgrenze, Strominstrumente, GWP-Basis, Faktorjahr). Ein negativer Wert ist kein Beleg für eine Emissionsminderung, ein positiver keiner für eine Erhöhung.</p>
 <p>Der Lieferanten-PCF enthält die Fertigung des Lieferanten, der Durchschnittswert nicht. Ein positiver Wert ist deshalb kein Beleg für schlechteres Material, ein negativer keiner für besseres.</p>

@@ -9,5 +9,6 @@ from co2platform.runs import views
 app_name = "runs"
 urlpatterns: list[URLPattern] = [
     path("operator/products/<uuid:product_id>/runs/", views.start, name="start"),
+    path("operator/runs/", views.runs, name="runs"),
     path("operator/runs/<uuid:run_id>/", views.run, name="run"),
 ]
