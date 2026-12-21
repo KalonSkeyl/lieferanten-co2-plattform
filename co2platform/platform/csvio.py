@@ -2,7 +2,8 @@
 
 read_table checks the file in the order of GR-10 and stops at the first file error (rows 1-4,
 the header); row errors are collected. Cell values stay text; the importing module checks them
-with parse_number and its own rules.
+with parse_number and its own rules. write_excel_csv is the one writer of CSV for people (06
+10.6).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import csv
 import io
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
@@ -23,6 +24,8 @@ csv.field_size_limit(limits.CSV_FIELD_MAX_CHARS)
 VALUE_SHOWN_MAX: Final = 50
 CP1252_UNDEFINED: Final = frozenset({0x81, 0x8D, 0x8F, 0x90, 0x9D})
 UTF16_MARKS: Final = (b"\xff\xfe", b"\xfe\xff")
+# 06 10.6 formula protection: a cell starting with one of these gets a leading apostrophe.
+FORMULA_START: Final = frozenset("=+-@\t\r\n\uff1d\uff0b\uff0d\uff20")
 TEXTS: Final[Mapping[str, str]] = {
     "CSV_EMPTY": "Die Datei ist leer.",
     "CSV_ENCODING": (
@@ -274,3 +277,19 @@ def parse_number(text: str, *, scale: int | None, minimum: Decimal, maximum: Dec
             "VAL_RANGE", TEXTS["VAL_RANGE"].format(min=_plain(minimum), max=_plain(maximum))
         )
     return number
+
+
+def protect(cell: str) -> str:
+    """The cell as `write_excel_csv` writes it; readers of cells that came from user text compare
+    against both the cell and `protect(cell)`."""
+    return "'" + cell if cell[:1] in FORMULA_START else cell
+
+
+def write_excel_csv(columns: Sequence[str], rows: Iterable[Sequence[str]]) -> bytes:
+    """06 10.6: UTF-8 with BOM, semicolon, CRLF; every cell is text and a cell that starts like a
+    formula gets a leading apostrophe (https://owasp.org/www-community/attacks/CSV_Injection)."""
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=";", lineterminator="\r\n")
+    writer.writerow(columns)
+    writer.writerows([protect(cell) for cell in row] for row in rows)
+    return ("\ufeff" + out.getvalue()).encode("utf-8")

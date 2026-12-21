@@ -42,6 +42,7 @@ CONDITIONS: Final = frozenset(
         "PSUP",
         "QREQ",
         "EDIT",
+        "OPEN",
     }
 )
 type Matrix = dict[str, dict[Role, tuple[str, ...]]]

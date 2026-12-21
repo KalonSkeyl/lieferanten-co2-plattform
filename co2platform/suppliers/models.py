@@ -1,6 +1,7 @@
 """Tables of the suppliers module that P07a builds (04 3.7, Plan P07a D4): data requests with
-items, datasets with drafts, versions, lines and revocations, site years with versions. RLS K4 to
-K9 (02 IS-04 to IS-08); composite keys to the tenant column come from same_org_fk (04 4.4)."""
+items, datasets with drafts, versions, lines and revocations, site years with versions; P07b adds
+the import log of the supplier CSV. RLS K4 to K9 (02 IS-04 to IS-08, IS-10); composite keys to the
+tenant column come from same_org_fk (04 4.4)."""
 
 from __future__ import annotations
 
@@ -505,3 +506,56 @@ class SiteYearVersion(models.Model):
 
     def __str__(self) -> str:
         return f"suppliers_site_year_version {self.id}"
+
+
+class ImportLog(models.Model):
+    """One version per state of a supplier CSV import (03 4.6, 06 10.4); final states once."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    supplier_org = models.ForeignKey(
+        "accounts.Organization", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    import_id = models.UUIDField()
+    version = models.IntegerField()
+    recorded_at = models.DateTimeField(default=timezone.now)
+    deleted = models.BooleanField(default=False)
+    kind = models.CharField(max_length=24)
+    state = models.CharField(max_length=20)
+    staged_upload_id = models.UUIDField(null=True, blank=True)
+    file_name = models.CharField(max_length=100)
+    file_size = models.IntegerField()
+    row_count = models.IntegerField(default=0)
+    sha256 = models.BinaryField()
+    fingerprint = models.BinaryField(null=True, blank=True)
+    previous_applied_import_id = models.UUIDField(null=True, blank=True)
+    counts = models.JSONField(default=dict)
+    report = models.JSONField(default=list)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        db_index=False,
+    )
+
+    class Meta:
+        db_table = "suppliers_import_log"
+        constraints = (
+            models.UniqueConstraint(
+                fields=["import_id", "version"], name="suppliers_import_log_import_id_version_uniq"
+            ),
+            models.UniqueConstraint(
+                fields=["import_id"],
+                condition=Q(
+                    state__in=["applied", "applied_no_changes", "discarded", "expired", "invalid"]
+                ),
+                name="suppliers_import_log_final",
+            ),
+        )
+        indexes = (
+            models.Index(fields=["supplier_org", "kind", "-recorded_at"], name="simp_80711691_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.import_id} v{self.version} {self.state}"

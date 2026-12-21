@@ -184,3 +184,13 @@ supplier_member = ["ORG"]
 title = "Datenanfrage mit Positionen und Status auflisten, ansehen"
 supplier_admin = ["ORG", "FLD"]
 supplier_member = ["ORG", "FLD"]
+
+[rows.RZ-47]
+title = "CSV-Vorlage mit eigenen Teilen und Werten aus dem Entwurf herunterladen"
+supplier_admin = ["ORG", "OPEN"]
+supplier_member = ["ORG", "OPEN"]
+
+[rows.RZ-50]
+title = "Entwurf per CSV-Datei prüfen lassen"
+supplier_admin = ["ORG", "EDIT"]
+supplier_member = ["ORG", "EDIT"]

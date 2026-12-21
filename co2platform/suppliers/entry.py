@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
@@ -532,10 +532,17 @@ def prefill_line(item: DataRequestItem, site: SiteValues | None, *, path: str) -
 
 
 def _other_allocations(item: DataRequestItem, key: AllocationKey) -> tuple[Allocation, ...]:
-    """The stored shares of the other parts of the same site year with a quantity n (05 7.4)."""
+    return other_allocations(item.data_year, key, exclude={item.pk})
+
+
+def other_allocations(
+    year: int, key: AllocationKey, *, exclude: Collection[uuid.UUID]
+) -> tuple[Allocation, ...]:
+    """The stored shares of the other parts of the same site year with a quantity n (05 7.4);
+    `exclude` names the items whose share is being decided (the form: one, the CSV: its parts)."""
     others: list[Allocation] = []
-    drafts = DatasetDraft.objects.exclude(data_request_item=item).filter(
-        entry_path="hybrid_site", data_request_item__data_year=item.data_year
+    drafts = DatasetDraft.objects.exclude(data_request_item__in=exclude).filter(
+        entry_path="hybrid_site", data_request_item__data_year=year
     )
     for draft in drafts:
         raw = {k: str(v) for k, v in dict(draft.content).items() if isinstance(v, str)}
@@ -640,11 +647,15 @@ def _item(request_id: uuid.UUID, item_id: uuid.UUID) -> tuple[DataRequest, DataR
 def _editable(request: DataRequest, item: DataRequestItem) -> None:
     """EDIT of 02 6.2 without the review states of P08: request open, item not cancelled, no
     version in review."""
-    in_review = DatasetVersion.objects.filter(
+    if request.status != "open" or item.cancelled_at is not None or in_review(item):
+        raise Conflict("E_STATUS_CHANGED", text=ENTRY_TEXTS["E_STATUS_CHANGED"])
+
+
+def in_review(item: DataRequestItem) -> bool:
+    """A version of the item waits for the operator (the CSV's CONS_PART_LOCKED)."""
+    return DatasetVersion.objects.filter(
         data_request_item=item, changes_requested_at=None, approved_at=None, retracted_at=None
     ).exists()
-    if request.status != "open" or item.cancelled_at is not None or in_review:
-        raise Conflict("E_STATUS_CHANGED", text=ENTRY_TEXTS["E_STATUS_CHANGED"])
 
 
 def _site_year(year: int) -> SiteYear | None:

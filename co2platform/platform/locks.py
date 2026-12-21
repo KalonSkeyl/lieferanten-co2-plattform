@@ -26,6 +26,7 @@ LOCK_NOT_AVAILABLE: Final = "55P03"
 class LockNamespace(IntEnum):
     CALC_INPUTS = 1
     ERP_IMPORT = 2
+    SUPPLIER_IMPORT = 3
     FACTOR_IMPORT = 4
     INVITATION_IMPORT = 5
 

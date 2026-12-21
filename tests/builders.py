@@ -3,15 +3,18 @@ the shipped seed row F-STEEL-DE with changed cells."""
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import time
 import uuid
+from dataclasses import dataclass
 from typing import Final
 
 from django.contrib.auth.hashers import make_password
 from django.core.mail import EmailMessage
 from django.db.models.functions import Now
 from django.test import Client
+from django.utils import timezone
 
 from co2platform.accounts.middleware import LOGIN_AT_KEY
 from co2platform.accounts.models import Organization, User
@@ -19,6 +22,8 @@ from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
 from co2platform.erp.models import Product
 from co2platform.factors.services import load_seed
 from co2platform.platform.access import Actor, OrgKind, Role, acting_as
+from co2platform.suppliers.models import DataRequestItem
+from co2platform.suppliers.requests import create_product_requests
 
 PASSWORD: Final = "pferd-batterie-heftklammer-korrekt"
 NEW_PASSWORD: Final = "lange-saetze-sind-gute-passwoerter"
@@ -68,6 +73,22 @@ AK_020_PARTS: Final = (
     "T-DECKEL-AL;purchased;Deckel Alu;;H87;2;aluminium_primary;S-ALU;Alu A GmbH;DE;;;;",
 )
 AK_020_BOM: Final = ("PG-4711;10;T-ROHLING-ST;1;H87;1", "PG-4711;20;T-DECKEL-AL;1;H87;1")
+# AK-020 plus a second part of S-STAHL (4 kg, its part number W-77) for the CSV of P07b.
+STAHL_PARTS: Final = (
+    *AK_020_PARTS,
+    "T-WELLE-ST;purchased;Welle Stahl;;H87;4;steel_unalloyed;S-STAHL;Stahl S GmbH;DE;W-77;;;",
+)
+STAHL_BOM: Final = (*AK_020_BOM, "PG-4711;30;T-WELLE-ST;1;H87;1")
+# A site year 2025 with finished values (03 E.2), key mass, total output 1 000 000 kg.
+SITE_2025: Final = {
+    "site_ref": "Hauptstandort",
+    "country": "DE",
+    "site_scope1": "500000",
+    "site_scope2_location": "300000",
+    "allocation_key": "mass",
+    "total_output": "1000000",
+    "scrap_allowance_percent": "2,5",
+}
 
 
 def csv_file(header: str, *lines: str) -> bytes:
@@ -137,3 +158,37 @@ def ak_020_product(admin: Actor) -> uuid.UUID:
     assert apply_erp_import(admin, import_id).code is None
     with acting_as(admin):
         return Product.objects.get(product_no="PG-4711").pk
+
+
+@dataclass(frozen=True)
+class StahlRequest:
+    """The open request 2025 of S-STAHL with the items T-ROHLING-ST (10 kg) and T-WELLE-ST
+    (4 kg), the operator admin who made it and an active supplier_member of S-STAHL."""
+
+    admin: Actor
+    supplier: Actor
+    request_id: uuid.UUID
+    items: dict[str, DataRequestItem]
+
+
+def stahl_request() -> StahlRequest:
+    org = operator_org()
+    admin = actor_of(active_user(org, role="operator_admin", email="admin@example.test"))
+    load_seed(admin)
+    import_id = check_erp_import(
+        admin,
+        parts=Upload("parts.csv", csv_file(ERP_PARTS_HEADER, *STAHL_PARTS)),
+        bom=Upload("bom.csv", csv_file(ERP_BOM_HEADER, *STAHL_BOM)),
+    )
+    assert apply_erp_import(admin, import_id).code is None
+    with acting_as(admin):
+        product_id = Product.objects.get(product_no="PG-4711").pk
+    due = (timezone.localdate() + dt.timedelta(days=42)).strftime("%d.%m.%Y")
+    values = {"data_year": "2025", "due_date": due, "message": ""}
+    created = create_product_requests(admin, product_id, values)
+    request_id = next(c.request_id for c in created if c.supplier_name == "Stahl S GmbH")
+    stahl = Organization.objects.get(name="Stahl S GmbH")
+    supplier = actor_of(active_user(stahl, role="supplier_member", email="s@example.test"))
+    with acting_as(supplier):
+        items = {i.part_no: i for i in DataRequestItem.objects.filter(data_request_id=request_id)}
+    return StahlRequest(admin, supplier, request_id, items)
