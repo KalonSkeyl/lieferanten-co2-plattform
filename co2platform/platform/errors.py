@@ -20,6 +20,10 @@ TEXTS: Final[Mapping[str, str]] = {
         "Einrichtung unvollständig: Einladungen an Lieferanten, Rechenhilfe und Berechnungen"
         " sind gesperrt, bis Unternehmensdaten und ein aktiver Faktorsatz vorliegen."
     ),
+    "CALC_RUNNING": (
+        "Gerade läuft eine Berechnung oder ein Speichervorgang. Versuchen Sie es in einigen"
+        " Sekunden erneut."
+    ),
     "E_IMPORT_RUNNING": (
         "Gerade wird eine andere Datei dieser Art geprüft oder übernommen. Versuchen Sie es in"
         " einer Minute erneut."

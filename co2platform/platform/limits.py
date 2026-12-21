@@ -44,4 +44,8 @@ SUPPLIER_CSV_MAX_BYTES: Final = 2_000_000
 SUPPLIER_CSV_MAX_ROWS: Final = 5_000
 IMPORT_PREVIEW_TTL: Final = timedelta(minutes=60)
 LOCK_TIMEOUT_IMPORT: Final = timedelta(seconds=30)
+# Product run (06 6.4, 6.5): calculation budget of T2 and the age after which a run without an
+# end event counts as interrupted.
+RUN_TIME_BUDGET: Final = timedelta(seconds=40)
+RUN_STALE_AFTER: Final = timedelta(seconds=120)
 FACTOR_LIST_MAX: Final = 500

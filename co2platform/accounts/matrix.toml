@@ -224,3 +224,13 @@ operator_member = ["INREV"]
 title = "Eingereichte Version mit Zeilen auflisten, ansehen"
 operator_admin = ["SUB"]
 operator_member = ["SUB"]
+
+[rows.RZ-85]
+title = "Berechnungslauf für ein Produkt starten"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-87]
+title = "Berechnungslauf und Ergebnis ansehen"
+operator_admin = []
+operator_member = []

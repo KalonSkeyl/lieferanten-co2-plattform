@@ -12,6 +12,7 @@ P09 decides on a collecting loader when it builds the run, with product_numbers 
 
 from __future__ import annotations
 
+import uuid
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -135,6 +136,12 @@ def product_numbers(cutoff: datetime) -> tuple[str, ...]:
     run, so P09 needs no query on erp.models of its own (K81-07)."""
     versions = _live(erp.ProductVersion.objects.select_related("product"), "product_id", cutoff)
     return tuple(sorted(version.product.product_no for version in versions))
+
+
+def product_no(product_id: uuid.UUID) -> str | None:
+    """The number of a product (one query); None for an unknown id. The run reads it here so
+    that runs needs no query on erp.models of its own (K81-07, K85-05)."""
+    return erp.Product.objects.filter(pk=product_id).values_list("product_no", flat=True).first()
 
 
 def product_inputs(product_no: str, cutoff: datetime) -> ProductInputs | None:
