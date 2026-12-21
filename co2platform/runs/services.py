@@ -2,7 +2,7 @@
 the cutoff from the database, T2 load, calculate and store, T3 the abort; the status is derived
 when read. Synchronous in the request (06 6.4); a view calls start_run without a transaction.
 
-Plan P09a: one product per call; batch, Scope 3 and positions come with P09b.
+Plan P09a: one product per call; P09b stores positions and hotspots (runs.results).
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from co2platform.platform.errors import Conflict, NotFound
 from co2platform.platform.locks import try_lock_calc_run
 from co2platform.runs.inputs import LoadedInput, Settings, load_product_input
 from co2platform.runs.models import ProductResult, Run, RunEvent, RunSnapshot
+from co2platform.runs.results import PRODUCT_DIMENSIONS, store_hotspots, store_positions
 from co2platform.runs.snapshot import dump, load
 
 START_ROW: Final = "RZ-85"
@@ -183,8 +184,8 @@ def _t3(
 
 def result_values(result: CalcResult) -> dict[str, Any]:
     """The row of runs_product_result for a calc result (05 12.1 Nr. 4); not_calculable keeps
-    only status, codes and path. Not usable datasets and not calculable positions go to
-    metrics until P09b stores positions (Plan P09a D6)."""
+    only status, codes and path. Positions and hotspots have tables of their own (Plan P09b
+    D2); runs of P09a keep them in metrics["positions"] (Plan P09a D6)."""
     values: dict[str, Any] = {
         "status": result.status.value,
         "main_codes": [code.value for _, code in result.failed_additional],
@@ -195,16 +196,6 @@ def result_values(result: CalcResult) -> dict[str, Any]:
         return {**values, "main_codes": [code], "detail": result.abort_path, "metrics": {}}
     ind = result.indicators
     dqr = ind.dqr or (None, None, None)
-    positions = [
-        {
-            "path": list(p.path),
-            "part_id": p.part_id,
-            "main": p.main.value,
-            "unusable": dump(p.unusable),
-        }
-        for p in result.positions
-        if p.main.value.startswith("NC_") or p.unusable
-    ]
     return {
         **values,
         "pcf": ind.pcf,
@@ -236,10 +227,7 @@ def result_values(result: CalcResult) -> dict[str, Any]:
         "processing_gap_kg": ind.processing_gap_emissions,
         "processing_gap_share": ind.processing_gap_share,
         "supplier_exempted_share": ind.supplier_exempted_share,
-        "metrics": {
-            **{name: dump(getattr(ind, name)) for name in METRICS},
-            "positions": positions,
-        },
+        "metrics": {name: dump(getattr(ind, name)) for name in METRICS},
         "additional_components": dump(result.additional),
     }
 
@@ -247,7 +235,7 @@ def result_values(result: CalcResult) -> dict[str, Any]:
 def _t2(
     actor: Actor, run: Run, product_id: uuid.UUID, loaded: LoadedInput, result: CalcResult
 ) -> None:
-    """Run copy, result, `completed` and run.completed in one transaction."""
+    """Run copy, result, positions, hotspots, `completed` and run.completed in one transaction."""
     with acting_as(actor):
         RunSnapshot.objects.create(
             run=run,
@@ -257,6 +245,11 @@ def _t2(
             site_year_version_ids=list(loaded.site_year_version_ids),
         )
         ProductResult.objects.create(run=run, product_id=product_id, **result_values(result))
+        parts = {part.part_id: part for part in loaded.inputs.master.parts}
+        rows = [(position, None) for position in result.positions]
+        store_positions(run, rows, parts, loaded.params.cutoff)
+        if result.indicators is not None:
+            store_hotspots(run, result.indicators.hotspots, PRODUCT_DIMENSIONS)
         RunEvent.objects.create(run=run, kind="completed")
         _audit(actor, run, "completed", None)
 

@@ -14,8 +14,17 @@
 <dl id="run-result">
 <dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd>
 {% if page.pcf %}<dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd>
-<dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd>{% endif %}
+<dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd>
+<dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd>
+<dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd>
+<dt>Anteil Lieferantendaten</dt><dd>{{ page.sd_share }}</dd>
+<dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd>
+<dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd>
+<dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd>{% endif %}
 </dl>
+{% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}
+{% if page.hotspots %}{% include "runs/_hotspots.html" %}{% endif %}
+{% if page.positions %}{% include "runs/_positions.html" %}{% endif %}
 <h2>Nicht nutzbare Daten</h2>
 {% if page.reasons %}<ul id="run-reasons">{% for reason in page.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p id="run-reasons">Keine.</p>{% endif %}
 {% endif %}

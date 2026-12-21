@@ -154,3 +154,19 @@ def dataset_inputs(part_nos: Collection[str], cutoff: datetime) -> DatasetInputs
             sorted({v.site_year_version_id for v in versions if v.site_year_version_id})
         ),
     )
+
+
+def version_refs(
+    keys: Collection[tuple[str, int]],
+) -> dict[tuple[str, int], tuple[uuid.UUID, uuid.UUID | None]]:
+    """The stored version and its frozen site year version per (dataset_id, version) of a calc
+    position, one query; the run writes them into its position rows (Plan P09b D3)."""
+    wanted = set(keys)
+    rows = DatasetVersion.objects.filter(
+        dataset_id__in={uuid.UUID(dataset_id) for dataset_id, _ in wanted}
+    ).values_list("dataset_id", "version", "pk", "site_year_version_id")
+    return {
+        (str(dataset_id), version): (pk, site_year)
+        for dataset_id, version, pk, site_year in rows
+        if (str(dataset_id), version) in wanted
+    }

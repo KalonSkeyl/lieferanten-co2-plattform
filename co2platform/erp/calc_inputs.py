@@ -43,6 +43,16 @@ class PurchaseInputs:
     parts: tuple[Part, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class PartRef:
+    """The keys a stored run position names (04 runs_position_result): the part, its version at
+    the cutoff (None if that version is deleted) and the base unit of that version."""
+
+    part_id: uuid.UUID
+    version: int | None
+    unit: str
+
+
 def _live[M: Model](rows: QuerySet[M], key: str, cutoff: datetime) -> list[M]:
     """Highest version per key with recorded_at <= cutoff, without the deleted ones."""
     latest = rows.filter(recorded_at__lte=cutoff).order_by(key, "-version").distinct(key)
@@ -142,6 +152,21 @@ def product_no(product_id: uuid.UUID) -> str | None:
     """The number of a product (one query); None for an unknown id. The run reads it here so
     that runs needs no query on erp.models of its own (K81-07, K85-05)."""
     return erp.Product.objects.filter(pk=product_id).values_list("product_no", flat=True).first()
+
+
+def part_refs(part_nos: Collection[str], cutoff: datetime) -> dict[str, PartRef]:
+    """Per part number the highest version recorded up to the cutoff, one query; the run writes
+    them into its position rows (Plan P09b D3)."""
+    rows = (
+        erp.PartVersion.objects.filter(part__part_no__in=part_nos, recorded_at__lte=cutoff)
+        .order_by("part_id", "-version")
+        .distinct("part_id")
+        .values_list("part__part_no", "part_id", "version", "deleted", "base_unit")
+    )
+    return {
+        part_no: PartRef(part_id, None if deleted else version, unit)
+        for part_no, part_id, version, deleted, unit in rows
+    }
 
 
 def product_inputs(product_no: str, cutoff: datetime) -> ProductInputs | None:

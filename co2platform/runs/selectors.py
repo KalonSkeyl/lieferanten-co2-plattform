@@ -1,21 +1,27 @@
-"""The run page of P09a (03 I.3, I.5 head; RZ-87): status, PCF and the reasons a product or a
-position could not use data. Hotspots, positions and the run list come with P09b."""
+"""The run page (03 I.3, I.5; RZ-87): status, PCF and the reasons a product or a position could
+not use data (Plan P09a); primary data share, comparison of 05 6.5, hotspots of 05 8.7 and the
+positions from the stored rows (Plan P09b). Barrier-free tables, no charts (charts are P10)."""
 
 from __future__ import annotations
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal
-from typing import Final
+from decimal import Decimal, localcontext
+from typing import Any, Final
 
 from django.utils import timezone
 
 from co2platform.accounts.policy import authorize
-from co2platform.calc.numbers import quantize
+from co2platform.accounts.selectors import list_organizations
+from co2platform.calc.indicators import shown_hotspots
+from co2platform.calc.numbers import CALC_CONTEXT, quantize
+from co2platform.calc.types import HotspotGroup
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import TEXTS, NotFound
-from co2platform.runs.models import ProductResult, Run, RunEvent
+from co2platform.runs.models import Hotspot, PositionResult, ProductResult, Run, RunEvent
+from co2platform.runs.results import PRODUCT_DIMENSIONS
 from co2platform.runs.services import VIEW_ROW, run_status
 
 STATUS_TEXTS: Final = {
@@ -45,6 +51,79 @@ PRODUCT_TEXTS: Final = {
     "not_calculable": "nicht berechenbar: {reason}",
 }
 
+_GERMAN: Final = str.maketrans(",.", ".,")
+# 03 I.5 Nr. 6 (data_origin in German) and 05 8.7 (letters of the boundary).
+ORIGIN_TEXTS: Final = {
+    "supplier_pcf": "Lieferanten-PCF",
+    "supplier_hybrid": "Lieferantenangaben",
+    "secondary_average": "Durchschnittswert",
+    "not_calculable": "nicht berechenbar",
+}
+BOUNDARY_LETTERS: Final = {
+    "cradle_to_gate": "C",
+    "material_plus_supplier_site": "S",
+    "material_only": "M",
+}
+DIMENSION_TEXTS: Final = {
+    "position": "Position",
+    "part": "Teil",
+    "supplier": "Lieferant",
+    "material": "Material",
+}
+NO_SUPPLIER: Final = "ohne Lieferant"
+# 03 I.5 Nr. 4 with the labels of 05 8.9.
+COMPARISON_LABELS: Final = (
+    ("v", "nur Durchschnittswerte (Materialgrenze)"),
+    ("f", "zusätzlich erfasst: Fertigung beim Lieferanten (im Durchschnittswert nicht enthalten)"),
+    ("p", "mit Lieferantendaten"),
+    ("delta", "Differenz zum Durchschnittswert"),
+    ("delta_pcf", "davon Positionen mit Lieferanten-PCF"),
+    ("delta_hybrid", "davon Positionen mit Standortwerten und Einsatzliste"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    """05 6.5 of a run: V, F, P, delta = P - F - V with its split by origin, delta_rel in %."""
+
+    v: Decimal
+    f: Decimal
+    p: Decimal
+    delta: Decimal
+    delta_pcf: Decimal
+    delta_hybrid: Decimal
+    delta_rel: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class HotspotRow:
+    key: str
+    value: str
+    share: str
+    cum: str
+    pareto80: str
+    boundary: str
+
+
+@dataclass(frozen=True, slots=True)
+class HotspotTable:
+    dimension: str
+    rows: tuple[HotspotRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PositionRow:
+    path: str
+    part_no: str
+    quantity: str
+    supplier: str
+    origin: str
+    boundary: str
+    value: str
+    average: str
+    main_code: str
+    detail_codes: str
+
 
 @dataclass(frozen=True, slots=True)
 class RunPage:
@@ -59,11 +138,33 @@ class RunPage:
     product_status: str | None
     est_share: str | None
     reasons: tuple[str, ...]
+    pds: str = PLACEHOLDER
+    pds_sites: str = PLACEHOLDER
+    sd_share: str = PLACEHOLDER
+    sd_pcf: str = PLACEHOLDER
+    sd_site: str = PLACEHOLDER
+    sd_inputs: str = PLACEHOLDER
+    comparison: tuple[tuple[str, str], ...] = ()
+    hotspots: tuple[HotspotTable, ...] = ()
+    positions: tuple[PositionRow, ...] = ()
 
 
 def _number(value: Decimal | None, scale: int) -> str | None:
-    """Display rounding with decimal comma (03 I.5: two places for the PCF)."""
-    return None if value is None else format(quantize(value, scale), "f").replace(".", ",")
+    """Display rounding with decimal comma and a point between thousands (05 11.5, 03 GR-02;
+    03 I.5: two places for the PCF)."""
+    if value is None:
+        return None
+    return format(quantize(value, scale), ",f").translate(_GERMAN)
+
+
+def _percent(value: Decimal | None) -> str:
+    """Percent with one place (03 I.5 Nr. 2, 05 11.5); a dash where 05 leaves it undefined."""
+    return PLACEHOLDER if value is None else f"{_number(value, 1)} %"
+
+
+def _kg(value: Decimal | None) -> str:
+    """kg CO2e with two places (05 11.5); a dash for a value that does not exist."""
+    return PLACEHOLDER if value is None else str(_number(value, 2))
 
 
 def _failure(code: str | None, detail: str | None, budget: int) -> str | None:
@@ -72,11 +173,29 @@ def _failure(code: str | None, detail: str | None, budget: int) -> str | None:
     return FAILURE_TEXTS[code].format(detail=f" ({detail})" if detail else "", budget=budget)
 
 
-def reasons(result: ProductResult) -> tuple[str, ...]:
-    """Product codes with path, not calculable positions and not usable datasets as codes."""
+def _row_reasons(positions: Sequence[PositionResult]) -> list[str]:
+    """Not calculable positions and not usable datasets of the stored position rows (P09b)."""
+    found: list[str] = []
+    for position in positions:
+        where = f"Position {position.path} ({position.part.part_no})"
+        if position.data_origin == "not_calculable":
+            found.append(f"{where}: {position.main_code}")
+        for unusable in position.candidates:
+            if "reasons" not in unusable:
+                continue
+            codes = ", ".join(r["code"] for r in unusable["reasons"]) or unusable["code"]
+            found.append(f"{where}, Datensatz {unusable['dataset_id']} nicht nutzbar: {codes}")
+    return found
+
+
+def reasons(result: ProductResult, positions: Sequence[PositionResult] = ()) -> tuple[str, ...]:
+    """Product codes with path, not calculable positions and not usable datasets as codes; a
+    run of P09a keeps them in metrics["positions"] (Plan P09a D6, P09a review rule 5)."""
     found = [
         f"{code}{f' ({result.detail})' if result.detail else ''}" for code in result.main_codes
     ]
+    if "positions" not in result.metrics:
+        return tuple(found + _row_reasons(positions))
     for position in result.metrics.get("positions", []):
         path = ".".join(str(n) for n in position["path"])
         if position["main"].startswith("NC_"):
@@ -90,17 +209,172 @@ def reasons(result: ProductResult) -> tuple[str, ...]:
     return tuple(found)
 
 
-def result_page(page: RunPage, result: ProductResult) -> RunPage:
+def comparison_rows(values: Comparison) -> tuple[tuple[str, str], ...]:
+    """The labelled values of 03 I.5 Nr. 4; delta_rel after the difference."""
+    rows = [(label, _kg(getattr(values, name))) for name, label in COMPARISON_LABELS]
+    rows.insert(4, ("Differenz zum Durchschnittswert in %", _percent(values.delta_rel)))
+    return tuple(rows)
+
+
+def _metric(metrics: Mapping[str, Any], name: str) -> Decimal:
+    return Decimal(metrics[name])
+
+
+def _metric_percent(metrics: Mapping[str, Any], name: str) -> str:
+    """A stored share of the metrics as percent; a dash if the run has none (PCF not positive)."""
+    value = metrics.get(name)
+    return PLACEHOLDER if value is None else _percent(Decimal(value))
+
+
+def product_comparison(result: ProductResult) -> Comparison | None:
+    """05 6.5 of a product run as calc stored it in metrics; None if the product has no PCF."""
+    if result.pcf is None or "delta" not in result.metrics:
+        return None
+    metrics = result.metrics
+    rel = metrics["delta_rel"]
+    return Comparison(
+        v=_metric(metrics, "compare_value"),
+        f=_metric(metrics, "site_value"),
+        p=result.pcf,
+        delta=_metric(metrics, "delta"),
+        delta_pcf=_metric(metrics, "delta_pcf"),
+        delta_hybrid=_metric(metrics, "delta_hybrid"),
+        delta_rel=None if rel is None else Decimal(rel),
+    )
+
+
+def _group_key(dimension: str, key: str, names: Mapping[str, str]) -> str:
+    if dimension != "supplier" or key.startswith("ADD:"):
+        return key
+    return NO_SUPPLIER if key == "NO_SUPPLIER" else names.get(key, key)
+
+
+def groups_of(rows: Sequence[Hotspot], dimension: str) -> tuple[HotspotGroup, ...]:
+    """The stored rows of one dimension as the groups of the calculation core, in rank order."""
+    return tuple(
+        HotspotGroup(
+            key=row.group_key,
+            emissions=row.e,
+            share=row.share,
+            cum=row.cum,
+            pareto80=row.pareto80,
+            boundaries=row.boundary,
+        )
+        for row in sorted(rows, key=lambda row: row.rank)
+        if row.dimension == dimension
+    )
+
+
+def hotspot_groups(run_id: uuid.UUID, dimension: str) -> tuple[HotspotGroup, ...]:
+    """The whole stored hotspot list of one dimension of a run in rank order, as raw values
+    (05 8.7; the reader of the report export, P10). Inside acting_as."""
+    return groups_of(list(Hotspot.objects.filter(run_id=run_id, dimension=dimension)), dimension)
+
+
+def hotspot_tables(
+    rows: Sequence[Hotspot],
+    total: Decimal,
+    n: int,
+    dimensions: Sequence[str],
+    names: Mapping[str, str],
+) -> tuple[HotspotTable, ...]:
+    """05 8.7 display: the first n groups per dimension and the REST row "Übrige (k)" of
+    calc.indicators.shown_hotspots (P04 review rule 2); `total` is the PCF or the Scope 3 sum.
+    A dimension without stored rows is left out (a run of P09a has none)."""
+    tables: list[HotspotTable] = []
+    for dimension in dimensions:
+        groups = groups_of(rows, dimension)
+        if not groups:
+            continue
+        with localcontext(CALC_CONTEXT):
+            shown = shown_hotspots(groups, total, n)
+        rest = len(groups) - n
+        tables.append(
+            HotspotTable(
+                DIMENSION_TEXTS[dimension],
+                tuple(
+                    HotspotRow(
+                        key=f"Übrige ({rest})"
+                        if group.key == "REST"
+                        else _group_key(dimension, group.key, names),
+                        value=_kg(group.emissions),
+                        share=_percent(group.share),
+                        cum=_percent(group.cum),
+                        pareto80=PLACEHOLDER
+                        if group.pareto80 is None
+                        else ("ja" if group.pareto80 else "nein"),
+                        boundary=group.boundaries,
+                    )
+                    for group in shown
+                ),
+            )
+        )
+    return tuple(tables)
+
+
+def position_rows(
+    positions: Sequence[PositionResult], names: Mapping[str, str]
+) -> tuple[PositionRow, ...]:
+    """03 I.5 Nr. 6: path, part, quantity, supplier, origin, boundary, E_k and V_k, codes."""
+    return tuple(
+        PositionRow(
+            path=p.path,
+            part_no=p.part.part_no,
+            quantity=PLACEHOLDER if p.q_k is None else f"{_number(p.q_k, 3)} {p.unit}",
+            supplier=PLACEHOLDER
+            if p.supplier_org_id is None
+            else names.get(str(p.supplier_org_id), str(p.supplier_org_id)),
+            origin=ORIGIN_TEXTS[p.data_origin],
+            boundary=BOUNDARY_LETTERS.get(p.boundary or "", PLACEHOLDER),
+            value=_kg(p.e_k),
+            average=_kg(p.v_k),
+            main_code=p.main_code,
+            detail_codes=", ".join(p.detail_codes),
+        )
+        for p in positions
+    )
+
+
+def supplier_names(actor: Actor) -> dict[str, str]:
+    """Names of the supplier organizations by their id as text (hotspot key, 04 runs_hotspot)."""
+    return {str(row.id): row.name for row in list_organizations(actor).rows}
+
+
+def result_page(
+    page: RunPage,
+    result: ProductResult,
+    positions: Sequence[PositionResult] = (),
+    hotspots: Sequence[Hotspot] = (),
+    *,
+    hotspot_n: int = 5,
+    names: Mapping[str, str] | None = None,
+) -> RunPage:
     """The result part of the page; the shares without a value (PCF not positive) show a dash."""
-    nc = sum(1 for p in result.metrics.get("positions", []) if p["main"].startswith("NC_"))
+    if "positions" in result.metrics:
+        nc = sum(1 for p in result.metrics["positions"] if p["main"].startswith("NC_"))
+    else:
+        nc = sum(1 for p in positions if p.data_origin == "not_calculable")
     reason = ", ".join(result.main_codes) + (f" {result.detail}" if result.detail else "")
+    known = names or {}
+    comparison = product_comparison(result)
     return replace(
         page,
         label=result.label,
         pcf=_number(result.pcf, 2),
         product_status=PRODUCT_TEXTS[result.status].format(n=nc, reason=reason),
         est_share=PLACEHOLDER if result.est_share is None else f"{_number(result.est_share, 2)} %",
-        reasons=reasons(result),
+        reasons=reasons(result, positions),
+        pds=_percent(result.pds_percent),
+        pds_sites=_percent(result.pds_sites_percent),
+        sd_share=_percent(result.sd_share),
+        sd_pcf=_metric_percent(result.metrics, "share_pcf"),
+        sd_site=_metric_percent(result.metrics, "share_site"),
+        sd_inputs=_metric_percent(result.metrics, "share_inputs"),
+        comparison=() if comparison is None else comparison_rows(comparison),
+        hotspots=()
+        if result.pcf is None
+        else hotspot_tables(hotspots, result.pcf, hotspot_n, PRODUCT_DIMENSIONS, known),
+        positions=position_rows(positions, known),
     )
 
 
@@ -112,6 +386,13 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
             raise NotFound()
         events = list(RunEvent.objects.filter(run=run))
         result = ProductResult.objects.filter(run=run).first()
+        positions = list(
+            PositionResult.objects.filter(run=run)
+            .select_related("part")
+            .defer("components", "details")
+            .order_by("seq")
+        )
+        hotspots = list(Hotspot.objects.filter(run=run).order_by("dimension", "rank"))
     state = run_status(run, events, timezone.now())
     status = (
         STATUS_TEXTS["interrupted"]
@@ -131,4 +412,7 @@ def run_page(actor: Actor, run_id: uuid.UUID) -> RunPage:
         est_share=None,
         reasons=(),
     )
-    return page if result is None else result_page(page, result)
+    if result is None:
+        return page
+    names = supplier_names(actor)
+    return result_page(page, result, positions, hotspots, hotspot_n=run.hotspot_n, names=names)
