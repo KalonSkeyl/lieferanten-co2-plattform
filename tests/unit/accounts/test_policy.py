@@ -13,8 +13,15 @@ from co2platform.platform.errors import Forbidden
 from co2platform.platform.logging import FIELDS_ATTRIBUTE
 
 INVITE = ("SETUP", "SUPR", "ACT", "NOADM", "FIRST", "NDUP", "NCONF")
+IMPORT_APPLY = ("OWNSTG", "FROM", "NEXP")
 EXPECTED: dict[str, dict[Role, tuple[str, ...]]] = {
     "RZ-02": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
+    "RZ-04": {Role.OPERATOR_ADMIN: ("IMP",), Role.OPERATOR_MEMBER: ("IMP",)},
+    "RZ-05": {Role.OPERATOR_ADMIN: ()},
+    "RZ-33": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
+    "RZ-35": {Role.OPERATOR_ADMIN: (), Role.OPERATOR_MEMBER: ()},
+    "RZ-98": {Role.OPERATOR_ADMIN: IMPORT_APPLY, Role.OPERATOR_MEMBER: IMPORT_APPLY},
+    "RZ-99": {Role.OPERATOR_ADMIN: IMPORT_APPLY, Role.OPERATOR_MEMBER: IMPORT_APPLY},
     "RZ-03": {Role.OPERATOR_ADMIN: ()},
     "RZ-16": {Role.OPERATOR_ADMIN: INVITE, Role.OPERATOR_MEMBER: INVITE},
     "RZ-24": {role: ("SELF",) for role in Role},

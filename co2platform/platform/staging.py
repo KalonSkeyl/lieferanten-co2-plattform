@@ -1,7 +1,8 @@
 """Import staging of 06 10.4: the only access to platform_staged_upload (import-linter).
 
 RLS (K11) shows a caller only its own uploads; operator imports have no supplier organization.
-Expiry is decided on access with database time (02 NEXP); nothing here deletes expired rows.
+Expiry is decided on access with database time (02 NEXP); stage() deletes the caller's expired
+uploads first, so no raw file outlives its preview by more than one upload (Plan P06b D11).
 """
 
 from __future__ import annotations
@@ -34,8 +35,10 @@ def sha256(content: bytes) -> bytes:
 def stage(
     kind: str, content: bytes, *, created_by_id: uuid.UUID, supplier_org_id: uuid.UUID | None = None
 ) -> uuid.UUID:
-    """Store the checked file for IMPORT_PREVIEW_TTL, measured from database time."""
+    """Store the checked file for IMPORT_PREVIEW_TTL, measured from database time; the caller's
+    expired uploads go first (RLS limits the delete to them)."""
     require_transaction()
+    StagedUpload.objects.filter(expires_at__lte=Now()).delete()
     upload = StagedUpload.objects.create(
         kind=kind,
         supplier_org_id=supplier_org_id,

@@ -21,6 +21,7 @@ MATRIX_PATH: Final = Path(__file__).with_name("matrix.toml")
 CONDITIONS: Final = frozenset(
     {
         "SETUP",
+        "IMP",
         "SUPR",
         "ACT",
         "NOADM",

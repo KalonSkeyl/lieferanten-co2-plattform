@@ -224,6 +224,43 @@ def create_supplier_org(actor: Actor, *, name: str) -> uuid.UUID:
     return org.pk
 
 
+def create_supplier_from_import(
+    actor: Actor, *, name: str, country: str, supplier_no: str
+) -> uuid.UUID:
+    """RZ-04 IMP (03 B.3 "Lieferant neu"): the supplier organization of an unknown ERP number,
+    active and without users; only the parts import calls it, inside its transaction. Audit
+    org.created with country, number and way, without the name (02 AU-04, PF-15)."""
+    authorize(actor, "RZ-04")
+    with acting_as(actor):
+        org = Organization.objects.create(kind=OrgKind.SUPPLIER.value, name=clean_name(name))
+        audit.record(
+            action="org.created",
+            object_type="organization",
+            object_id=org.pk,
+            actor_user_id=actor.user_id,
+            actor_org_id=actor.org_id,
+            supplier_org_id=org.pk,
+            new={
+                "kind": "supplier",
+                "status": "active",
+                "country": country,
+                "erp_supplier_nos": supplier_no,
+                "way": "import",
+            },
+        )
+    return org.pk
+
+
+def lock_supplier_org(org_id: uuid.UUID) -> str:
+    """The name of a supplier organization under its row lock (RV-14), for a caller that attaches
+    ERP data to it (RZ-05 ERP number, Plan P06b K81-03); NotFound for any other id. The caller
+    is inside acting_as and holds its own import lock first (06 6.5)."""
+    locked = lock_rows(Organization.objects.filter(pk=org_id, kind="supplier"), no_key=True)
+    if not locked:
+        raise NotFound()
+    return locked[0].name
+
+
 def invite_supplier_user(
     actor: Actor, *, org_id: uuid.UUID, email: str, role: str
 ) -> InvitationResult:

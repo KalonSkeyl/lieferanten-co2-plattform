@@ -11,6 +11,15 @@ operator_member = []
 title = "Lieferanten-Organisation anlegen"
 operator_admin = []
 
+[rows.RZ-04]
+title = "Lieferanten-Organisation per Teilestamm-Import anlegen"
+operator_admin = ["IMP"]
+operator_member = ["IMP"]
+
+[rows.RZ-05]
+title = "Lieferanten-Stammdaten manuell ändern: ERP-Lieferantennummer zuordnen"
+operator_admin = []
+
 [rows.RZ-06]
 title = "Lieferanten-Organisation deaktivieren oder reaktivieren"
 operator_admin = ["FROM"]
@@ -107,3 +116,23 @@ operator_admin = ["FSDRAFT"]
 [rows.RZ-82]
 title = "Faktorsatz als aktiv festlegen"
 operator_admin = ["FSPUB"]
+
+[rows.RZ-33]
+title = "Teilestamm-Import: Datei prüfen"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-35]
+title = "Stücklisten-Import: Datei prüfen"
+operator_admin = []
+operator_member = []
+
+[rows.RZ-98]
+title = "Teilestamm-Import übernehmen oder verwerfen"
+operator_admin = ["OWNSTG", "FROM", "NEXP"]
+operator_member = ["OWNSTG", "FROM", "NEXP"]
+
+[rows.RZ-99]
+title = "Stücklisten-Import übernehmen oder verwerfen"
+operator_admin = ["OWNSTG", "FROM", "NEXP"]
+operator_member = ["OWNSTG", "FROM", "NEXP"]

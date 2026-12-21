@@ -51,6 +51,8 @@ class OrganizationList:
     truncated: bool
     may_create: bool
     may_list_operator_users: bool
+    may_assign_erp_number: bool
+    may_import_erp: bool
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,8 @@ def list_organizations(actor: Actor) -> OrganizationList:
         truncated=len(found) > limit,
         may_create=can(actor, "RZ-03"),
         may_list_operator_users=can(actor, "RZ-09"),
+        may_assign_erp_number=can(actor, "RZ-05"),
+        may_import_erp=can(actor, "RZ-33"),
     )
 
 

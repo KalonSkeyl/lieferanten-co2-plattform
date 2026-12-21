@@ -49,6 +49,26 @@ STEEL_ROW: Final = {
 }
 
 
+ERP_PARTS_HEADER: Final = (
+    "part_no;part_type;name;description;base_unit;kg_per_base_unit;material;supplier_no;"
+    "supplier_name;supplier_country;supplier_part_no;purchase_year;annual_quantity;"
+    "annual_value_eur"
+)
+ERP_BOM_HEADER: Final = "parent_no;pos_no;component_no;quantity;unit;base_quantity"
+# AK-020 and AK-041 of 03 B.6: one product with two purchased parts, one purchase in 2025.
+AK_020_PARTS: Final = (
+    "PG-4711;product;Pumpengehäuse;;H87;;;;;;;;;",
+    "T-ROHLING-ST;purchased;Rohling Stahl;;H87;10;steel_unalloyed;S-STAHL;Stahl S GmbH;DE;;"
+    "2025;2400;86400",
+    "T-DECKEL-AL;purchased;Deckel Alu;;H87;2;aluminium_primary;S-ALU;Alu A GmbH;DE;;;;",
+)
+AK_020_BOM: Final = ("PG-4711;10;T-ROHLING-ST;1;H87;1", "PG-4711;20;T-DECKEL-AL;1;H87;1")
+
+
+def csv_file(header: str, *lines: str) -> bytes:
+    return "\r\n".join([header, *lines, ""]).encode()
+
+
 def factor_line(**cells: str) -> str:
     """One data line of the factor CSV: F-STEEL-DE with the given cells replaced."""
     row = {**STEEL_ROW, **cells}

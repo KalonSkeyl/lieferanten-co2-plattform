@@ -22,29 +22,16 @@ from co2platform.erp.rows import (
     structure_findings,
 )
 from co2platform.platform.csvio import Finding
-
-PARTS_HEADER = (
-    "part_no;part_type;name;description;base_unit;kg_per_base_unit;material;supplier_no;"
-    "supplier_name;supplier_country;supplier_part_no;purchase_year;annual_quantity;"
-    "annual_value_eur"
-)
-# AK-020 and AK-041 of 03 B.6: one product with two purchased parts and their purchases.
-AK_020 = (
-    "PG-4711;product;Pumpengehäuse;;H87;;;;;;;;;",
-    "T-ROHLING-ST;purchased;Rohling Stahl;;H87;10;steel_unalloyed;S-STAHL;Stahl S GmbH;DE;;"
-    "2025;2400;86400",
-    "T-DECKEL-AL;purchased;Deckel Alu;;H87;2;aluminium_primary;S-ALU;Alu A GmbH;DE;;;;",
-)
-BOM_HEADER = "parent_no;pos_no;component_no;quantity;unit;base_quantity"
-AK_020_BOM = ("PG-4711;10;T-ROHLING-ST;1;H87;1", "PG-4711;20;T-DECKEL-AL;1;H87;1")
+from tests.builders import AK_020_BOM, ERP_BOM_HEADER, ERP_PARTS_HEADER, csv_file
+from tests.builders import AK_020_PARTS as AK_020
 
 
-def parts(*lines: str, header: str = PARTS_HEADER) -> PartsFile:
-    return read_parts("\r\n".join([header, *lines, ""]).encode(), this_year=2026)
+def parts(*lines: str, header: str = ERP_PARTS_HEADER) -> PartsFile:
+    return read_parts(csv_file(header, *lines), this_year=2026)
 
 
-def boms(*lines: str, header: str = BOM_HEADER) -> BomFile:
-    return read_boms("\r\n".join([header, *lines, ""]).encode())
+def boms(*lines: str, header: str = ERP_BOM_HEADER) -> BomFile:
+    return read_boms(csv_file(header, *lines))
 
 
 def where(findings: tuple[Finding, ...] | list[Finding]) -> list[tuple[int, str]]:
@@ -106,13 +93,13 @@ def test_minimum_header_takes_columns_1_2_3_5_and_names_the_absent_ones() -> Non
 
 
 def test_erp_file_type_for_a_bom_file_in_the_parts_field_and_back() -> None:
-    wrong_parts = read_parts(f"{BOM_HEADER}\r\n{AK_020_BOM[0]}\r\n".encode(), this_year=2026)
+    wrong_parts = read_parts(csv_file(ERP_BOM_HEADER, AK_020_BOM[0]), this_year=2026)
     assert where(wrong_parts.findings) == [(0, "ERP_FILE_TYPE")]
     assert wrong_parts.findings[0].text == (
         "Falsche Datei im Feld Teilestamm. Teilestamm und Stückliste in das jeweils richtige"
         " Feld legen."
     )
-    wrong_bom = read_boms(f"{PARTS_HEADER}\r\n{AK_020[0]}\r\n".encode())
+    wrong_bom = read_boms(csv_file(ERP_PARTS_HEADER, AK_020[0]))
     assert where(wrong_bom.findings) == [(0, "ERP_FILE_TYPE")]
 
 

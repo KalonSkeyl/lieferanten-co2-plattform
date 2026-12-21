@@ -1,0 +1,42 @@
+{% extends "platform/base.html" %}
+{% block title %}{% if refusal %}Fehler: {% endif %}ERP-Import {{ page.file_name }}{% endblock %}
+{% block content %}
+<h1>ERP-Import</h1>
+{% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
+<dl>
+<dt>Dateien</dt><dd>{{ page.file_name }} ({{ page.file_size }} Byte, {{ page.row_count }} Datenzeilen)</dd>
+<dt>SHA-256</dt><dd><code>{{ page.sha256 }}</code></dd>
+<dt>Zustand</dt><dd id="import-state">{{ page.state_label }}</dd>
+<dt>Kennung</dt><dd><code>{{ page.import_id }}</code></dd>
+</dl>
+{% with c=page.counts %}
+{% if c.parts_file or c.bom_file %}
+<h2>Änderungsvorschau</h2>
+<ul id="import-counts">
+<li>Teile: {{ c.parts_new }} neu, {{ c.parts_changed }} geändert, {{ c.parts_deleted }} entfallen, {{ c.parts_reactivated }} reaktiviert, {{ c.parts_unchanged }} unverändert</li>
+<li>Produkte: {{ c.products_new }} neu, {{ c.products_changed }} geändert, {{ c.products_deleted }} entfallen, {{ c.products_reactivated }} reaktiviert, {{ c.products_unchanged }} unverändert</li>
+<li>Lieferanten: {{ c.suppliers_new }} neu, {{ c.suppliers_changed }} geändert</li>
+<li>Einkaufsdatensätze: {{ c.purchases_new }} neu, {{ c.purchases_changed }} geändert</li>
+<li>Stücklisten: {{ c.boms_changed }} Elternteile mit Änderungen, Positionen {{ c.positions_new }} neu, {{ c.positions_changed }} geändert, {{ c.positions_removed }} entfallen</li>
+</ul>
+{% endif %}
+{% endwith %}
+{% with rows=findings|default:page.report %}
+{% if rows %}
+<h2>{% if page.state == "invalid" %}Prüfbericht{% else %}Hinweise ({{ page.hints }}){% endif %}</h2>
+<table id="import-report">
+<thead><tr><th scope="col">Zeile</th><th scope="col">Datei, Spalte</th><th scope="col">Gelesener Wert</th><th scope="col">Problem</th><th scope="col">Kennung</th></tr></thead>
+<tbody>
+{% for row in rows %}<tr><td>{% if row.line %}{{ row.line }}{% endif %}</td><td>{{ row.column }}</td><td>{{ row.value }}</td><td>{{ row.text }}</td><td>{{ row.code }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endwith %}
+{% if page.may_apply %}
+<form method="post" action="{% url 'erp:import-apply' page.import_id %}">{% csrf_token %}<button type="submit" id="import-apply">Import übernehmen</button></form>
+<form method="post" action="{% url 'erp:import-discard' page.import_id %}">{% csrf_token %}<button type="submit" id="import-discard">Verwerfen</button></form>
+{% else %}
+<p><a href="{% url 'erp:import-upload' %}">Weitere Dateien prüfen</a></p>
+{% endif %}
+{% endblock %}
