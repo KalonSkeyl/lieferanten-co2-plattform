@@ -2,13 +2,13 @@
 {% block title %}Produkte{% endblock %}
 {% block content %}
 <h1>Produkte</h1>
-<p><a href="{% url 'reporting:dashboard' %}">Übersicht</a> · <a href="{% url 'runs:runs' %}">Berechnungsläufe und Scope 3</a></p>
-<table id="products">
+<p class="link-bar"><a href="{% url 'reporting:dashboard' %}">Übersicht</a> · <a href="{% url 'runs:runs' %}">Berechnungsläufe und Scope 3</a></p>
+<div class="table-wrap"><table id="products">
 <thead><tr><th scope="col">Produktnummer</th><th scope="col">Name</th><th scope="col">Datenanfragen</th><th scope="col">Berechnung</th></tr></thead>
 <tbody>
 {% for product_id, product_no, name in rows %}<tr><td>{{ product_no }}</td><td>{{ name }}</td><td><a href="{% url 'suppliers:product-requests' product_id %}">Anfragen für dieses Produkt erstellen</a></td><td><form method="post" action="{% url 'runs:start' product_id %}">{% csrf_token %}<button type="submit">PCF berechnen</button></form></td></tr>
 {% empty %}<tr><td colspan="4">Noch keine Produkte. Importieren Sie zuerst Teilestamm und Stückliste.</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 {% endblock %}

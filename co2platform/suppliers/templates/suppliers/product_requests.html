@@ -14,13 +14,13 @@
 {{ form.message }}
 <p>Erscheint im Portal über der Teileliste. Keine Preise, Mengen oder Angaben zu anderen Lieferanten eintragen.</p>
 <h2>Vorschau für {{ page.data_year }}</h2>
-<table id="requests-preview">
+<div class="table-wrap"><table id="requests-preview">
 <thead><tr><th scope="col">Lieferant</th><th scope="col">Teile</th><th scope="col">Ergebnis</th></tr></thead>
 <tbody>
 {% for row in page.rows %}<tr><td>{{ row.supplier_name }}</td><td>{{ row.part_nos|join:", " }}</td><td>{% if row.skip %}{{ row.skip }}{% else %}wird angelegt mit {{ row.parts|length }} Teil{{ row.parts|length|pluralize:"en" }}{% endif %}</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 <button type="submit" id="requests-create">{{ page.creatable }} Anfrage{{ page.creatable|pluralize:"n" }} erstellen</button>
 </form>
 {% endblock %}

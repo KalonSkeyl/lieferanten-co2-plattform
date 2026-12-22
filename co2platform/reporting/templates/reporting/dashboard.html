@@ -1,24 +1,24 @@
 {% extends "platform/base.html" %}
 {% block title %}Übersicht{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a> · <a href="{% url 'reporting:progress' %}">Zielverfolgung Top-Lieferanten</a></p>
+<p class="link-bar"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a> · <a href="{% url 'reporting:progress' %}">Zielverfolgung Top-Lieferanten</a></p>
 <h1>Übersicht</h1>
 <h2 id="scope3-title">Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</h2>
 {% if page.scope3 %}{% with tile=page.scope3 %}
 <p id="scope3-run">Lauf vom <a href="{% url 'runs:run' tile.run_id %}" title="Lauf {{ tile.run_id }}, {{ tile.cutoff|date:'d.m.Y H:i' }}">{{ tile.cutoff|date:"d.m.Y" }}</a>, Bezugsjahr {{ tile.run_year }}</p>
 <dl id="scope3-sum">
-<dt>Emissionen</dt><dd id="scope3-total-t">{{ tile.total_t }}</dd>
-<dt>Einkaufswert der nicht berechenbaren Kaufteile</dt><dd>{{ tile.uncaptured }}</dd>
+<div><dt>Emissionen</dt><dd id="scope3-total-t">{{ tile.total_t }}</dd></div>
+<div><dt>Einkaufswert der nicht berechenbaren Kaufteile</dt><dd>{{ tile.uncaptured }}</dd></div>
 </dl>
-<table id="scope3-shares" aria-labelledby="scope3-title">
+<div class="table-wrap"><table id="scope3-shares" aria-labelledby="scope3-title">
 <thead><tr><th scope="col">Kennzahl</th><th scope="col">Wert</th><th scope="col">Balken</th></tr></thead>
 <tbody>
 {% for row in tile.shares %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.value }}</td><td>{% if row.bar %}<meter min="0" max="100" value="{{ row.bar }}" aria-hidden="true"></meter>{% endif %}</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 <p id="scope3-procurement">{{ tile.procurement_note }}</p>
 <p id="scope3-report-text">{{ tile.report_text }}</p>
-<p><a href="{% url 'reporting:report' %}">Bericht Scope 3 ansehen und erzeugen</a></p>
+<p class="link-bar"><a href="{% url 'reporting:report' %}">Bericht Scope 3 ansehen und erzeugen</a></p>
 {% if tile.comparison %}{% include "runs/_comparison.html" with page=tile %}{% endif %}
 {% if tile.hotspots %}{% include "runs/_hotspots.html" with page=tile %}{% endif %}
 {% endwith %}{% else %}
@@ -26,11 +26,11 @@
 {% if page.may_start_scope3 %}<form method="post" action="{% url 'runs:runs' %}">{% csrf_token %}<button type="submit">Scope 3 berechnen</button></form>{% endif %}
 {% endif %}
 <h2 id="products-title">Produkte</h2>
-<table id="dashboard-products" aria-labelledby="products-title">
+<div class="table-wrap"><table id="dashboard-products" aria-labelledby="products-title">
 <thead><tr><th scope="col">Produktnummer</th><th scope="col">Name</th><th scope="col">PCF kg CO2e je Stück</th><th scope="col">Bezeichnung</th><th scope="col">Status</th><th scope="col">Primärdatenanteil (PACT)</th><th scope="col">Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</th><th scope="col">Differenz zum Durchschnittswert in %</th><th scope="col">Lauf vom</th></tr></thead>
 <tbody>
 {% for row in page.products %}<tr><th scope="row">{{ row.product_no }}</th><td>{{ row.name }}</td>{% if row.run_id %}<td>{{ row.pcf }}</td><td>{{ row.label }}</td><td>{{ row.status }}</td><td>{{ row.pds }}</td><td>{{ row.sd_share }}</td><td>{{ row.delta_rel }}</td><td><a href="{% url 'runs:run' row.run_id %}" title="Lauf {{ row.run_id }}, {{ row.cutoff|date:'d.m.Y H:i' }}">{{ row.cutoff|date:"d.m.Y" }}</a></td>{% else %}<td colspan="7">Noch nicht berechnet{% if page.may_start_product %} <form method="post" action="{% url 'runs:start' row.product_id %}">{% csrf_token %}<button type="submit">PCF berechnen</button></form>{% endif %}</td>{% endif %}</tr>
 {% empty %}<tr><td colspan="9">Noch keine Produkte. Importieren Sie zuerst Teilestamm und Stückliste.</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endblock %}

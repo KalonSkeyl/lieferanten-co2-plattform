@@ -36,3 +36,16 @@ def test_page_frame_loads_htmx_with_the_configuration_of_06() -> None:
     assert '<script src="/static/vendor/htmx-2.0.11.min.js" defer></script>' in html
     assert '<script src="/static/platform/htmx-errors.js" defer></script>' in html
     assert re.search(r"<script>(?!</script>)", html) is None
+
+
+def test_page_frame_has_the_colour_scheme_toggle_and_loads_theme_script_first() -> None:
+    html = render_error(RequestFactory().get("/"), NotFound()).content.decode()
+    theme = '<script src="/static/platform/theme.js"></script>'
+    assert theme in html
+    assert html.index(theme) < html.index('href="/static/platform/tokens.css"')
+    assert html.index(theme) < html.index('href="/static/platform/app.css"')
+    button = re.search(r"<button[^>]*id=\"theme-toggle\"[^>]*>", html)
+    assert button is not None
+    assert " hidden" in button.group(0)
+    assert 'aria-pressed="false"' in button.group(0)
+    assert "style=" not in html

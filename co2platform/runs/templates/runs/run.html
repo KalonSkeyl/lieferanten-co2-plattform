@@ -1,27 +1,27 @@
 {% extends "platform/base.html" %}
 {% block title %}Berechnung {{ page.product_no }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>
+<p class="link-bar"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>
 <h1>Berechnung {{ page.product_no }}</h1>
 <dl id="run-head">
-<dt>Status</dt><dd id="run-status">{{ page.status }}</dd>
-<dt>Stichtag</dt><dd>{{ page.cutoff }}</dd>
-<dt>Bezugsjahr</dt><dd>{{ page.run_year }}</dd>
+<div><dt>Status</dt><dd id="run-status">{{ page.status }}</dd></div>
+<div><dt>Stichtag</dt><dd>{{ page.cutoff }}</dd></div>
+<div><dt>Bezugsjahr</dt><dd>{{ page.run_year }}</dd></div>
 </dl>
 {% if page.failure %}<p id="run-failure" role="alert">{{ page.failure }}</p>{% endif %}
 {% if page.product_status %}
 <h2>Ergebnis</h2>
-<p><a id="run-pact-export" href="{% url 'reporting:pact-preview' page.run_id %}">Exportieren (PACT-Datenmodell 3.0.3)</a></p>
+<p class="link-bar"><a id="run-pact-export" href="{% url 'reporting:pact-preview' page.run_id %}">Exportieren (PACT-Datenmodell 3.0.3)</a></p>
 <dl id="run-result">
-<dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd>
-{% if page.pcf %}<dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd>
-<dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd>
-<dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd>
-<dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd>
-<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd>
-<dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd>
-<dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd>
-<dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd>{% endif %}
+<div><dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd></div>
+{% if page.pcf %}<div><dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd></div>
+<div><dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd></div>
+<div><dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd></div>
+<div><dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd></div>
+<div><dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd></div>
+<div><dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd></div>
+<div><dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd></div>
+<div><dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd></div>{% endif %}
 </dl>
 {% if page.prefill_note %}<p id="run-prefill">{{ page.prefill_note }}</p>{% endif %}
 {% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}

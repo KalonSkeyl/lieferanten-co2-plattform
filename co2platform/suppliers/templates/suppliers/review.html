@@ -1,16 +1,16 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if errors or refusal %}Fehler: {% endif %}Prüfung {{ page.part_no }} Version {{ page.version }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:reviews' %}">Zur Prüfliste</a></p>
+<p class="link-bar"><a href="{% url 'suppliers:reviews' %}">Zur Prüfliste</a></p>
 <h1>{{ page.part_no }} · {{ page.part_name }} · Version {{ page.version }}</h1>
 {% if refusal %}<div class="form-errors" id="refusal" role="alert"><p>{{ refusal }}</p></div>{% endif %}
 <dl id="review-head">
-<dt>Lieferant</dt><dd>{{ page.supplier }}</dd>
-<dt>Status</dt><dd>{{ page.status }}</dd>
-<dt>Lieferweg</dt><dd>{{ page.path }}</dd>
-<dt>Datenjahr</dt><dd>{{ page.data_year }}</dd>
-<dt>Eingereicht am</dt><dd>{{ page.submitted_at }}</dd>
-<dt>Anmerkung des Lieferanten</dt><dd>{{ page.supplier_comment|default:"keine" }}</dd>
+<div><dt>Lieferant</dt><dd>{{ page.supplier }}</dd></div>
+<div><dt>Status</dt><dd>{{ page.status }}</dd></div>
+<div><dt>Lieferweg</dt><dd>{{ page.path }}</dd></div>
+<div><dt>Datenjahr</dt><dd>{{ page.data_year }}</dd></div>
+<div><dt>Eingereicht am</dt><dd>{{ page.submitted_at }}</dd></div>
+<div><dt>Anmerkung des Lieferanten</dt><dd>{{ page.supplier_comment|default:"keine" }}</dd></div>
 </dl>
 <h2>Angaben</h2>
 <dl id="review-values">

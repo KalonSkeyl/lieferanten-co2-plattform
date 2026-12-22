@@ -1,7 +1,7 @@
 {% extends "platform/base.html" %}
 {% block title %}{{ view.title }} · {{ page.part_no }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:request-start' page.request_id %}">Zur Teileliste</a></p>
+<p class="link-bar"><a href="{% url 'suppliers:request-start' page.request_id %}">Zur Teileliste</a></p>
 <h1>{{ page.part_no }}{% if page.supplier_part_no %} (Ihre Nummer: {{ page.supplier_part_no }}){% endif %} · {{ page.part_name }}</h1>
 {% if page.note %}<p id="return-note">{{ page.note }}</p>{% endif %}
 <nav aria-label="Schritte"><ol class="step-nav">

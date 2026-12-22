@@ -3,12 +3,12 @@
 {% block content %}
 <h1>Prüfliste</h1>
 <p id="review-count">{{ rows|length }} in Prüfung</p>
-<table id="reviews">
+<div class="table-wrap"><table id="reviews">
 <thead><tr><th scope="col">Lieferant</th><th scope="col">Teil</th><th scope="col">Version</th><th scope="col">Lieferweg</th><th scope="col">Datenjahr</th><th scope="col">eingereicht am</th></tr></thead>
 <tbody>
 {% for row in rows %}<tr><td>{{ row.supplier }}</td><td><a href="{% url 'suppliers:review' row.version_id %}">{{ row.part_no }}</a> {{ row.part_name }}</td><td>{{ row.version }}</td><td>{{ row.path }}</td><td>{{ row.data_year }}</td><td>{{ row.submitted_at }}</td></tr>
 {% empty %}<tr><td colspan="6">Keine Version in Prüfung.</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 {% endblock %}

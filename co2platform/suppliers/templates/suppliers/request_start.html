@@ -8,11 +8,11 @@
 <p>{% if page.site_saved %}gespeichert · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Ändern</a>{% else %}nicht erfasst · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Erfassen</a>{% endif %}</p>
 <h2>Teileliste</h2>
 <p>Alle Teile auf einmal: <a id="request-template" href="{% url 'suppliers:request-template' page.request_id %}">CSV-Vorlage herunterladen</a> · <a id="request-import" href="{% url 'suppliers:imports' page.request_id %}">Ausgefüllte CSV-Datei hochladen</a></p>
-<table id="parts">
+<div class="table-wrap"><table id="parts">
 <thead><tr><th scope="col">Teilenummer</th><th scope="col">Ihre Teilenummer</th><th scope="col">Bezeichnung</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
 <tbody>
 {% for row in page.rows %}<tr><td>{{ row.part_no }}</td><td>{{ row.supplier_part_no }}</td><td>{{ row.name }}</td><td>{{ row.status }}</td><td><a href="{% url 'suppliers:entry-step' page.request_id row.item_id 'path' %}">Bearbeiten<span class="u-visually-hidden"> {{ row.part_no }}</span></a></td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 {% endblock %}

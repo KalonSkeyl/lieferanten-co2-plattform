@@ -1,25 +1,25 @@
 <h2>Ergebnis</h2>
 <dl id="scope3-result">
-<dt>Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</dt><dd id="scope3-total">{{ page.scope3.total }}</dd>
-<dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd>
-<dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd>
-<dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd>
-<dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd>
-<dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd>
-<dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd>
-<dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd>
-<dt>Einkaufswert der Teile</dt><dd>{{ page.scope3.value_total }}</dd>
-<dt>davon nicht berechenbar</dt><dd>{{ page.scope3.uncaptured }}</dd>
+<div><dt>Scope 3 Kategorie 1 – Teilmenge produktionsbezogene Kaufteile</dt><dd id="scope3-total">{{ page.scope3.total }}</dd></div>
+<div><dt>Anteil Lieferantendaten (ohne Zeilen-Rückfälle)</dt><dd>{{ page.sd_share }}</dd></div>
+<div><dt>davon Lieferanten-PCF</dt><dd>{{ page.sd_pcf }}</dd></div>
+<div><dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd></div>
+<div><dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd></div>
+<div><dt>Schätzanteil (nur Materialherstellung)</dt><dd>{{ page.est_share }}</dd></div>
+<div><dt>Primärdatenanteil (PACT)</dt><dd id="run-pds">{{ page.pds }}</dd></div>
+<div><dt>Primärdatenanteil einschließlich Standortdaten der Lieferanten</dt><dd>{{ page.pds_sites }}</dd></div>
+<div><dt>Einkaufswert der Teile</dt><dd>{{ page.scope3.value_total }}</dd></div>
+<div><dt>davon nicht berechenbar</dt><dd>{{ page.scope3.uncaptured }}</dd></div>
 </dl>
 {% if page.prefill_note %}<p id="run-prefill">{{ page.prefill_note }}</p>{% endif %}
 {% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}
 {% if page.hotspots %}{% include "runs/_hotspots.html" %}{% endif %}
 <h2 id="ranks-title">Lieferanten nach Einkaufswert</h2>
-<table id="scope3-ranks" aria-labelledby="ranks-title">
+<div class="table-wrap"><table id="scope3-ranks" aria-labelledby="ranks-title">
 <thead><tr><th scope="col">Rang</th><th scope="col">Lieferant</th><th scope="col">Einkaufswert EUR</th><th scope="col">Anteil</th><th scope="col">Lieferantendaten</th><th scope="col">Teile mit Lieferantendaten</th></tr></thead>
 <tbody>
 {% for row in page.scope3.ranks %}<tr><td>{{ row.rank }}</td><th scope="row">{{ row.supplier }}</th><td>{{ row.value }}</td><td>{{ row.share }}</td><td>{{ row.status }}</td><td>{{ row.parts }}</td></tr>
 {% empty %}<tr><td colspan="6">Keine Lieferanten mit Einkaufswert.</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% if page.positions %}{% include "runs/_positions.html" %}{% endif %}

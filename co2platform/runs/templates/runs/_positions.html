@@ -1,7 +1,7 @@
 <h2 id="positions-title">Positionen</h2>
-<table id="run-positions" aria-labelledby="positions-title">
+<div class="table-wrap"><table id="run-positions" aria-labelledby="positions-title">
 <thead><tr><th scope="col">Pfad</th><th scope="col">Teil</th><th scope="col">Menge</th><th scope="col">Lieferant</th><th scope="col">Herkunft</th><th scope="col">Grenze</th><th scope="col">kg CO2e</th><th scope="col">Durchschnittswert kg CO2e</th><th scope="col">Hauptcode</th><th scope="col">Detailcodes</th></tr></thead>
 <tbody>
 {% for row in page.positions %}<tr><td>{{ row.path }}</td><th scope="row">{{ row.part_no }}</th><td>{{ row.quantity }}</td><td>{{ row.supplier }}</td><td>{{ row.origin }}</td><td>{{ row.boundary }}</td><td>{{ row.value }}</td><td>{{ row.average }}</td><td>{{ row.main_code }}</td><td>{{ row.detail_codes }}</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>

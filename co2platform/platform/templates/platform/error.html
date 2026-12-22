@@ -1,6 +1,7 @@
 {% extends "platform/base.html" %}
 {% block title %}{{ error.title }}{% endblock %}
 {% block messages %}{% endblock %}
+{% block main_class %}page-narrow{% endblock %}
 {% block content %}
 <h1>{{ error.title }}</h1>
 <p>{{ error.text }}</p>

@@ -14,19 +14,19 @@
 {% with rows=findings|default:page.report %}
 {% if rows %}
 <h2>Prüfbericht</h2>
-<table id="invitations-report">
+<div class="table-wrap"><table id="invitations-report">
 <thead><tr><th scope="col">Zeile</th><th scope="col">Spalte</th><th scope="col">Gelesener Wert</th><th scope="col">Problem</th><th scope="col">Kennung</th></tr></thead>
 <tbody>
 {% for row in rows %}<tr><td>{% if row.line %}{{ row.line }}{% endif %}</td><td>{{ row.column }}</td><td>{{ row.value }}</td><td>{{ row.text }}</td><td>{{ row.code }}</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 {% endif %}
 {% endwith %}
 {% if page.may_apply %}
 <form method="post" action="{% url 'erp:invitations-apply' page.import_id %}">{% csrf_token %}<button type="submit" id="invitations-apply">Einladungen senden</button></form>
 <form method="post" action="{% url 'erp:invitations-discard' page.import_id %}">{% csrf_token %}<button type="submit" id="invitations-discard">Verwerfen</button></form>
 {% else %}
-<p><a href="{% url 'erp:invitations-upload' %}">Weitere Datei prüfen</a></p>
+<p class="link-bar"><a href="{% url 'erp:invitations-upload' %}">Weitere Datei prüfen</a></p>
 {% endif %}
 {% endblock %}

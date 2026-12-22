@@ -1,5 +1,6 @@
 {% extends "platform/base.html" %}
 {% block title %}Zu viele Versuche{% endblock %}
+{% block main_class %}page-narrow{% endblock %}
 {% block content %}
 <h1>Zu viele Versuche</h1>
 <p>Zu viele Versuche. Versuchen Sie es nach {{ until|time:"H:i" }} Uhr erneut.</p>

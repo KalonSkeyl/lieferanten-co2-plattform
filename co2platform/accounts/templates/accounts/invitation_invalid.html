@@ -1,5 +1,6 @@
 {% extends "platform/base.html" %}
 {% block title %}Link nicht gültig{% endblock %}
+{% block main_class %}page-narrow{% endblock %}
 {% block content %}
 <h1>Link nicht gültig</h1>
 <p>Dieser Link ist nicht oder nicht mehr gültig. Einladungslinks gelten nur begrenzte Zeit und nur einmal. Wenn Sie bereits einen Zugang haben: <a href="{% url 'accounts:login' %}">Zur Anmeldung</a></p>

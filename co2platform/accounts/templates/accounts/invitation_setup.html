@@ -1,5 +1,6 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Zugang einrichten{% endblock %}
+{% block main_class %}page-narrow{% endblock %}
 {% block content %}
 <h1>Zugang einrichten</h1>
 {% if info.org_kind == "supplier" %}<p>{{ info.company_name }} lädt Sie ein, CO2-Angaben für {{ info.org_name }} zu machen.</p>{% else %}<p>{{ info.company_name }} lädt Sie ein, die Plattform zu nutzen.</p>{% endif %}

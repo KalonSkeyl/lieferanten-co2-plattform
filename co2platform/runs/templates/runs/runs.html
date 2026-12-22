@@ -1,16 +1,16 @@
 {% extends "platform/base.html" %}
 {% block title %}Berechnungsläufe{% endblock %}
 {% block content %}
-<p><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>
+<p class="link-bar"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>
 <h1>Berechnungsläufe</h1>
 {% if page.may_start_scope3 %}<form method="post" action="{% url 'runs:runs' %}">{% csrf_token %}<button type="submit">Scope 3 berechnen</button></form>
 <p>Berechnet Scope 3 Kategorie 1 über die Einkaufsmengen des Vorjahres mit dem aktiven Faktorsatz.</p>{% endif %}
-<table id="runs">
+<div class="table-wrap"><table id="runs">
 <caption>Neueste zuerst{% if page.truncated %}, nur die letzten {{ max }} Läufe{% endif %}</caption>
 <thead><tr><th scope="col">Start</th><th scope="col">Gegenstand</th><th scope="col">Bezugsjahr</th><th scope="col">Auslöser</th><th scope="col">Zustand</th></tr></thead>
 <tbody>
 {% for row in page.rows %}<tr><td><a href="{% url 'runs:run' row.run_id %}">{{ row.started }}</a></td><td>{{ row.subject }}</td><td>{{ row.run_year }}</td><td>{{ row.triggered_by }}</td><td>{{ row.status }}</td></tr>
 {% empty %}<tr><td colspan="5">Noch keine Läufe.</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endblock %}

@@ -1,7 +1,7 @@
 {% extends "platform/base.html" %}
 {% block title %}PACT-Export {{ preview.product_no }}{% endblock %}
 {% block content %}
-<p><a href="{% url 'runs:run' preview.run_id %}">Zum Lauf</a></p>
+<p class="link-bar"><a href="{% url 'runs:run' preview.run_id %}">Zum Lauf</a></p>
 <h1>{{ preview.label }}</h1>
 <p>Produkt {{ preview.product_no }}, Bezugsjahr {{ preview.run_year }}, Lauf {{ preview.run_id }}</p>
 {% if preview.blocks %}
@@ -9,7 +9,7 @@
 <ul id="pact-blocks">{% for block in preview.blocks %}<li><code>{{ block.code }}</code> {{ block.text }}</li>
 {% endfor %}</ul>
 {% else %}
-<dl id="pact-figures">{% for label, value in preview.figures %}<dt>{{ label }}</dt><dd>{{ value }}</dd>
+<dl id="pact-figures">{% for label, value in preview.figures %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
 {% endfor %}</dl>
 <ul id="pact-warnings">{% for warning in preview.warnings %}<li>{{ warning }}</li>
 {% endfor %}</ul>

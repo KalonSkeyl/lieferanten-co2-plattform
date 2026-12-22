@@ -1,12 +1,12 @@
 <h2>Hotspots</h2>
 {% for table in page.hotspots %}
-<table class="hotspots" id="hotspots-{{ forloop.counter }}">
+<div class="table-wrap"><table class="hotspots" id="hotspots-{{ forloop.counter }}">
 <caption>Hotspots nach {{ table.dimension }}</caption>
 <thead><tr><th scope="col">{{ table.dimension }}</th><th scope="col">kg CO2e</th><th scope="col">Anteil</th><th scope="col">kumuliert</th><th scope="col">bis 80 %</th><th scope="col">Grenze</th></tr></thead>
 <tbody>
 {% for row in table.rows %}<tr><th scope="row">{{ row.key }}</th><td>{{ row.value }}</td><td>{{ row.share }}</td><td>{{ row.cum }}</td><td>{{ row.pareto80 }}</td><td>{{ row.boundary }}</td></tr>
 {% empty %}<tr><td colspan="6">Keine berechenbaren Beiträge.</td></tr>
 {% endfor %}</tbody>
-</table>
+</table></div>
 {% endfor %}
 <p>Grenze: C fertiger CO2-Wert bis zum Werkstor des Lieferanten, S Materialherstellung und Standort des Lieferanten, M nur Materialherstellung, Z Zusatzkomponente. Damit ist sichtbar, wenn ein Hotspot nur deshalb oben steht, weil seine Grenze weiter ist.</p>

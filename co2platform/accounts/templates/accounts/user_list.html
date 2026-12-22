@@ -3,12 +3,12 @@
 {% block content %}
 <h1>Nutzer: {{ users.org_name }}</h1>
 {% if users.hint %}<p class="hint">{{ users.hint }}</p>{% endif %}
-<table>
+<div class="table-wrap"><table>
 <thead><tr><th scope="col">Name</th><th scope="col">E-Mail</th><th scope="col">Rolle</th><th scope="col">Status</th>{% if users.show_activated %}<th scope="col">Aktiviert</th>{% endif %}{% if users.show_last_login %}<th scope="col">Letzte Anmeldung</th>{% endif %}<th scope="col">Aktion</th></tr></thead>
 <tbody>
 {% for row in users.rows %}
 <tr id="user-{{ row.user_id }}"><td>{{ row.display_name }}</td><td>{{ row.email }}</td><td>{{ row.role }}</td><td>{{ row.status_label }}{% if row.lock %} ({{ row.lock }}){% endif %}</td>{% if users.show_activated %}<td>{{ row.activated_at|date:"d.m.Y" }}</td>{% endif %}{% if users.show_last_login %}<td>{{ row.last_login|date:"d.m.Y H:i" }}</td>{% endif %}<td>{% for action, label in row.actions %}<a href="{% url users.status_route row.user_id action %}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 {% endblock %}
