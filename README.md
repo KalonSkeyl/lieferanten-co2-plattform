@@ -11,6 +11,65 @@ Stack: Python 3.14, Django 6.1, htmx, PostgreSQL 18.
 - GNU Make
 - git
 
+Python itself does not have to be installed: uv downloads Python 3.14 on the first run.
+
+## Setup
+
+Step by step for a machine that has never run the project. On Windows use WSL2 with Docker
+Desktop and run every command inside the WSL shell.
+
+1. Install the tools.
+   - git and GNU Make: on macOS `xcode-select --install`, on Debian or Ubuntu
+     `sudo apt install git make`.
+   - Docker: Docker Desktop (macOS, Windows) or Docker Engine with the Compose plugin (Linux).
+     Start it and check with `docker compose version`.
+   - uv: follow https://docs.astral.sh/uv/getting-started/installation/ and check with
+     `uv --version`.
+2. Get the code. The repository is private, so the owner has to add your GitHub account as a
+   collaborator first.
+
+       git clone https://github.com/KalonSkeyl/lieferanten-co2-plattform.git
+       cd lieferanten-co2-plattform
+
+3. Prepare the project.
+
+       make setup
+
+   This installs the locked dependencies into `.venv`, writes `.env` and random local secrets
+   under `secrets/` (both are ignored by git and stay on your machine), starts the PostgreSQL
+   container and applies the migrations.
+4. Start the mail server and load the demo data.
+
+       make mail-up
+       make seed-demo
+
+5. Start the application and leave the terminal open.
+
+       make run
+
+6. Set your password. Nobody has a password after the demo is loaded; accounts start with an
+   invitation mail. Open the local inbox at http://127.0.0.1:8025, open the invitation to
+   `admin@example.test` (operator) or `stahl@example.test` (supplier), follow the link and set
+   a password. Then log in at http://127.0.0.1:8000/account/login/. If you forget the password,
+   use "Passwort vergessen" on the login page; the reset mail arrives in the same inbox.
+7. When you are done, stop the server with Ctrl+C and the containers with `make down`. The data
+   stays; next time `make mail-up` and `make run` are enough.
+
+After `git pull`, run `make setup` again; it installs new dependencies and applies new
+migrations.
+
+If something does not work:
+
+- "Cannot connect to the Docker daemon": Docker is not running. Start it and repeat the command.
+- "port is already allocated" or "Address already in use": another program uses one of the
+  ports 8000 (application), 8025 and 1025 (Mailpit) or 55432 (PostgreSQL). Stop it and repeat
+  the command.
+- `make seed-demo` says the platform already has an operator: the demo is already loaded; go on
+  with `make run`. To start from an empty database see step 3 of the quick start.
+- The invitation link says "Link nicht gültig": it was already used. Log in, or use "Passwort
+  vergessen".
+- The page is reachable only from your own machine; `make run` binds to 127.0.0.1 on purpose.
+
 ## Quick start
 
     make setup

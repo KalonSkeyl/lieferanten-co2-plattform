@@ -44,6 +44,7 @@ DB_UP = "docker compose up -d --wait db"
 README_TARGET = re.compile(r"`make ([a-z][a-z0-9-]*)`|^    make ([a-z][a-z0-9-]*)$", re.MULTILINE)
 README_HEADINGS = [
     "Prerequisites",
+    "Setup",
     "Quick start",
     "Checks",
     "Everyday commands",
