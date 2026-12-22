@@ -21,6 +21,10 @@
   --color-warning-bg: #fff4d6;
   --color-error: #b00020;
   --color-error-bg: #fdecea;
+  --color-info: #1d5d87;
+  --color-info-bg: #e4f0f8;
+  --color-scrim: rgb(15 20 18 / 55%);
+  --shadow-edge: rgb(24 33 29 / 16%);
   --shadow-1: 0 1px 2px rgb(24 33 29 / 8%), 0 1px 3px rgb(24 33 29 / 6%);
 
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -41,8 +45,13 @@
   --radius-md: 0.625rem;
   --radius-lg: 1rem;
   --measure-field: 28rem;
-  --measure-page: 72rem;
-  --measure-narrow: 26rem;
+  --measure-form: 40rem;
+  --measure-page: 84rem;
+  --measure-narrow: 28rem;
+  --sidebar-width: 15rem;
+  --topbar-height: 3.5rem;
+  --drawer-width: 18rem;
+  --gutter: 1rem;
   --tap: 2.75rem;
   --ease: 160ms ease-out;
 }
@@ -66,6 +75,10 @@
     --color-warning-bg: #33290f;
     --color-error: #ff8a94;
     --color-error-bg: #3a1519;
+    --color-info: #8cc8ef;
+    --color-info-bg: #132a3a;
+    --color-scrim: rgb(0 0 0 / 65%);
+    --shadow-edge: rgb(0 0 0 / 55%);
     --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
   }
 }
@@ -93,6 +106,10 @@
   --color-warning-bg: #33290f;
   --color-error: #ff8a94;
   --color-error-bg: #3a1519;
+  --color-info: #8cc8ef;
+  --color-info-bg: #132a3a;
+  --color-scrim: rgb(0 0 0 / 65%);
+  --shadow-edge: rgb(0 0 0 / 55%);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
 }
 
@@ -117,6 +134,8 @@
   --color-warning-bg: #fff4d6;
   --color-error: #b00020;
   --color-error-bg: #fdecea;
+  --color-info: #1d5d87;
+  --color-info-bg: #e4f0f8;
   --shadow-1: 0 1px 2px rgb(24 33 29 / 8%), 0 1px 3px rgb(24 33 29 / 6%);
   }
 }

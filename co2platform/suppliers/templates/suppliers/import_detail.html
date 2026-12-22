@@ -1,43 +1,50 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if refusal %}Fehler: {% endif %}CSV-Datei {{ page.file_name }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:request-start' page.request_id %}">Zurück zur Datenanfrage</a></p>{% endblock %}
 {% block content %}
-<h1>CSV-Datei {{ page.file_name }}</h1>
+<div class="page-head"><div><h1>CSV-Datei {{ page.file_name }}</h1><p class="page-meta">Prüfbericht und Vorschau</p></div></div>
 {% if refusal %}<div class="form-errors"><p id="import-refusal">{{ refusal }}</p></div>{% endif %}
-<dl>
-<dt>Datei</dt><dd>{{ page.file_name }} ({{ page.file_size }} Byte, {{ page.row_count }} Datenzeilen)</dd>
-<dt>Zustand</dt><dd id="import-state">{{ page.state_label }}</dd>
-<dt>Kennung</dt><dd><code>{{ page.import_id }}</code></dd>
+<dl class="facts">
+<div><dt>Datei</dt><dd>{{ page.file_name }} ({{ page.file_size }} Byte, {{ page.row_count }} Datenzeilen)</dd></div>
+<div><dt>Zustand</dt><dd id="import-state">{{ page.state_label }}</dd></div>
 </dl>
+<details class="more"><summary>Technische Angaben</summary>
+<dl><dt>Kennung</dt><dd><code>{{ page.import_id }}</code></dd></dl>
+</details>
 {% if page.parts %}
-<h2>Änderungsvorschau</h2>
-<div class="table-wrap"><table id="import-parts">
+<section class="section"><h2 id="parts-title">Änderungsvorschau</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="parts-title"><table id="import-parts">
 <thead><tr><th scope="col">Teilenummer</th><th scope="col">Übernahme</th><th scope="col">Zeilen</th></tr></thead>
 <tbody>
 {% for part in page.parts %}<tr><td>{{ part.part_no }}</td><td>{{ part.action }}</td><td>{{ part.lines }}</td></tr>
 {% endfor %}
 </tbody>
-</table></div>
+</table></div></section>
 {% endif %}
 {% if page.unchanged %}<p id="import-unchanged">{{ page.unchanged }} Teil{{ page.unchanged|pluralize:"e" }} unverändert.</p>{% endif %}
 {% with rows=findings|default:page.report %}
 {% if rows %}
-<h2>{% if page.state == "invalid" or findings %}Prüfbericht{% else %}Hinweise ({{ page.hints }}){% endif %}</h2>
-<div class="table-wrap"><table id="import-report">
+<section class="section"><div class="section-head"><h2 id="report-title">{% if page.state == "invalid" or findings %}Prüfbericht{% else %}Hinweise ({{ page.hints }}){% endif %}</h2><p>{{ rows|length }} Eintr{{ rows|length|pluralize:"ag,äge" }}</p></div>
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="report-title"><table id="import-report">
 <thead><tr><th scope="col">Zeile</th><th scope="col">Spalte</th><th scope="col">Gelesener Wert</th><th scope="col">Problem</th><th scope="col">Kennung</th></tr></thead>
 <tbody>
 {% for row in rows %}<tr><td>{% if row.line %}{{ row.line }}{% endif %}</td><td>{{ row.column }}</td><td>{{ row.value }}</td><td>{{ row.text }}</td><td>{{ row.code }}</td></tr>
 {% endfor %}
 </tbody>
-</table></div>
+</table></div></section>
 {% endif %}
 {% endwith %}
 {% if page.may_apply and force %}
+<div class="actions">
 <form method="post" action="{% url 'suppliers:import-apply' page.request_id page.import_id %}">{% csrf_token %}<input type="hidden" name="force" value="1"><button type="submit" id="import-force">Trotzdem übernehmen</button></form>
-<p class="link-bar"><a id="import-cancel" href="{% url 'suppliers:request-start' page.request_id %}">Abbrechen</a></p>
+<a class="button button--secondary" id="import-cancel" href="{% url 'suppliers:request-start' page.request_id %}">Abbrechen</a>
+</div>
 {% elif page.may_apply %}
+<div class="actions">
 <form method="post" action="{% url 'suppliers:import-apply' page.request_id page.import_id %}">{% csrf_token %}<button type="submit" id="import-apply">Übernehmen</button></form>
-<form method="post" action="{% url 'suppliers:import-discard' page.request_id page.import_id %}">{% csrf_token %}<button type="submit" id="import-discard">Verwerfen</button></form>
+<form method="post" action="{% url 'suppliers:import-discard' page.request_id page.import_id %}">{% csrf_token %}<button type="submit" id="import-discard" class="button--secondary">Verwerfen</button></form>
+</div>
 {% else %}
-<p class="link-bar"><a href="{% url 'suppliers:imports' page.request_id %}">Weitere Datei prüfen</a> · <a href="{% url 'suppliers:request-start' page.request_id %}">Zurück zur Datenanfrage</a></p>
+<p class="link-actions"><a href="{% url 'suppliers:imports' page.request_id %}">Weitere Datei prüfen</a><a href="{% url 'suppliers:request-start' page.request_id %}">Zurück zur Datenanfrage</a></p>
 {% endif %}
 {% endblock %}

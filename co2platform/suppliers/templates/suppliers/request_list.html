@@ -1,13 +1,16 @@
 {% extends "platform/base.html" %}
 {% block title %}Ihre Datenanfragen{% endblock %}
 {% block content %}
-<h1>Ihre Datenanfragen</h1>
-<div class="table-wrap"><table id="requests">
+<div class="page-head"><div><h1>Ihre Datenanfragen</h1><p class="page-meta">Öffnen Sie eine Anfrage, um Standortangaben und Teile zu erfassen.</p></div></div>
+{% if rows %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Datenanfragen"><table id="requests">
 <thead><tr><th scope="col">Datenjahr</th><th scope="col">Frist</th><th scope="col">Status</th><th scope="col">Teile</th></tr></thead>
 <tbody>
 {% for row in rows %}<tr><td><a href="{% url 'suppliers:request-start' row.request_id %}">Datenanfrage {{ row.data_year }}</a></td><td>{{ row.due_date }}</td><td>{{ row.status }}</td><td>{{ row.items }}</td></tr>
-{% empty %}<tr><td colspan="4">Noch keine Anfrage.</td></tr>
 {% endfor %}
 </tbody>
 </table></div>
+{% else %}
+<div class="empty"><p>Noch keine Anfrage. Sobald Ihr Kunde eine Datenanfrage stellt, erscheint sie hier.</p></div>
+{% endif %}
 {% endblock %}

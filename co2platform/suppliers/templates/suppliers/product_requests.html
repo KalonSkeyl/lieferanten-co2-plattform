@@ -1,10 +1,13 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Anfragen für {{ page.product_no }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>{% endblock %}
 {% block content %}
-<h1>Anfragen für {{ page.product_no }} {{ page.product_name }}</h1>
+<div class="page-head"><div><h1>Anfragen für {{ page.product_no }} {{ page.product_name }}</h1><p class="page-meta">Eine Anfrage je Lieferant mit allen Kaufteilen dieses Produkts.</p></div></div>
 <form method="post" action="{% url 'suppliers:product-requests' page.product_id %}" novalidate>
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
+<div class="grid-main">
+<fieldset class="form-section"><legend>Anfrage</legend>
 <label for="{{ form.data_year.id_for_label }}">{{ form.data_year.label }}</label>
 {{ form.data_year }}
 <p>Kalenderjahr, für das der Lieferant Angaben macht. Üblich ist das letzte abgeschlossene Jahr.</p>
@@ -13,14 +16,18 @@
 <label for="{{ form.message.id_for_label }}">{{ form.message.label }}</label>
 {{ form.message }}
 <p>Erscheint im Portal über der Teileliste. Keine Preise, Mengen oder Angaben zu anderen Lieferanten eintragen.</p>
+</fieldset>
+<section class="section">
 <h2>Vorschau für {{ page.data_year }}</h2>
-<div class="table-wrap"><table id="requests-preview">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Vorschau"><table id="requests-preview">
 <thead><tr><th scope="col">Lieferant</th><th scope="col">Teile</th><th scope="col">Ergebnis</th></tr></thead>
 <tbody>
 {% for row in page.rows %}<tr><td>{{ row.supplier_name }}</td><td>{{ row.part_nos|join:", " }}</td><td>{% if row.skip %}{{ row.skip }}{% else %}wird angelegt mit {{ row.parts|length }} Teil{{ row.parts|length|pluralize:"en" }}{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table></div>
+</section>
+</div>
 <button type="submit" id="requests-create">{{ page.creatable }} Anfrage{{ page.creatable|pluralize:"n" }} erstellen</button>
 </form>
 {% endblock %}

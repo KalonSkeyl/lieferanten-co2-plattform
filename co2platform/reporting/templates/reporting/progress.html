@@ -1,15 +1,13 @@
 {% extends "platform/base.html" %}
 {% block title %}Zielverfolgung Top-Lieferanten{% endblock %}
 {% block content %}
-<p class="link-bar"><a href="{% url 'reporting:dashboard' %}">Zur Übersicht</a> · <a href="{% url 'suppliers:ranking' %}">Rangfolge nach Einkaufswert</a></p>
-<h1>Zielverfolgung Top-Lieferanten</h1>
+<div class="page-head"><div><h1>Zielverfolgung Top-Lieferanten</h1>{% if page.found %}<p class="page-meta" id="progress-run">Lauf vom <a href="{% url 'runs:run' page.found.run_id %}" title="Lauf {{ page.found.run_id }}, {{ page.found.cutoff|date:'d.m.Y H:i' }}">{{ page.found.cutoff|date:"d.m.Y" }}</a>, Bezugsjahr {{ page.found.run_year }}; Einkaufswert der erfassten Kaufteile laut Einkaufsdaten: {{ page.found.value_total }}</p>{% endif %}</div></div>
 {% if page.found %}{% with found=page.found %}
-<p id="progress-run">Lauf vom <a href="{% url 'runs:run' found.run_id %}" title="Lauf {{ found.run_id }}, {{ found.cutoff|date:'d.m.Y H:i' }}">{{ found.cutoff|date:"d.m.Y" }}</a>, Bezugsjahr {{ found.run_year }}; Einkaufswert der erfassten Kaufteile laut Einkaufsdaten: {{ found.value_total }}</p>
-<ul id="progress-figures">
+<ul id="progress-figures" class="stat-list">
 {% for figure in found.figures %}<li>{{ figure.text }}{% if figure.bar %} <meter min="0" max="100" value="{{ figure.bar }}" aria-hidden="true"></meter>{% endif %}</li>
 {% endfor %}</ul>
-<p id="progress-target">{{ found.target }}</p>
-<div class="table-wrap"><table id="progress-suppliers">
+<div class="notice"><p id="progress-target">{{ found.target }}</p></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Top-Lieferanten"><table id="progress-suppliers">
 <caption>Top-{{ found.top_n }}-Lieferanten nach Einkaufswert</caption>
 <thead><tr><th scope="col">Rang</th><th scope="col">Lieferant</th><th scope="col">Einkaufsanteil</th><th scope="col">Datenstatus</th><th scope="col">Teile mit Lieferantendaten</th><th scope="col">Anfrage</th><th scope="col">Teile angefragt</th><th scope="col">eingereicht</th><th scope="col">freigegeben</th></tr></thead>
 <tbody>
@@ -17,9 +15,11 @@
 {% empty %}<tr><td colspan="9">Keine Lieferanten mit Einkaufswert.</td></tr>
 {% endfor %}</tbody>
 </table></div>
-<p>Datenstatus und Teile mit Lieferantendaten stammen aus dem Lauf; Anfrage, angefragt, eingereicht und freigegeben zeigen den heutigen Stand der Anfragen für {{ found.run_year }}.</p>
+<p class="note">Datenstatus und Teile mit Lieferantendaten stammen aus dem Lauf; Anfrage, angefragt, eingereicht und freigegeben zeigen den heutigen Stand der Anfragen für {{ found.run_year }}.</p>
 {% endwith %}{% else %}
+<div class="empty">
 <p id="progress-empty">Noch kein Scope-3-Lauf. ‚Scope 3 berechnen' erzeugt ihn.</p>
 {% if page.may_start_scope3 %}<form method="post" action="{% url 'runs:runs' %}">{% csrf_token %}<button type="submit">Scope 3 berechnen</button></form>{% endif %}
+</div>
 {% endif %}
 {% endblock %}

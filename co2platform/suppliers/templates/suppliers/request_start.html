@@ -1,18 +1,21 @@
 {% extends "platform/base.html" %}
 {% block title %}Datenanfrage {{ page.data_year }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:requests' %}">Zu Ihren Datenanfragen</a></p>{% endblock %}
 {% block content %}
-<h1>Datenanfrage {{ page.data_year }}</h1>
-<p>CO2-Angaben für {{ page.rows|length }} Teil{{ page.rows|length|pluralize:"e" }}, Datenjahr {{ page.data_year }}. Frist: {{ page.due_date }}.</p>
-{% if page.message %}<p id="request-message">{{ page.message }}</p>{% endif %}
-<h2>Standortangaben {{ page.data_year }}</h2>
-<p>{% if page.site_saved %}gespeichert · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Ändern</a>{% else %}nicht erfasst · <a id="site-year-edit" href="{% url 'suppliers:site-year' page.request_id %}">Erfassen</a>{% endif %}</p>
-<h2>Teileliste</h2>
-<p>Alle Teile auf einmal: <a id="request-template" href="{% url 'suppliers:request-template' page.request_id %}">CSV-Vorlage herunterladen</a> · <a id="request-import" href="{% url 'suppliers:imports' page.request_id %}">Ausgefüllte CSV-Datei hochladen</a></p>
-<div class="table-wrap"><table id="parts">
+<div class="page-head"><div><h1>Datenanfrage {{ page.data_year }}</h1><p class="page-meta">CO2-Angaben für {{ page.rows|length }} Teil{{ page.rows|length|pluralize:"e" }}, Datenjahr {{ page.data_year }}. Frist: {{ page.due_date }}.</p></div></div>
+{% if page.message %}<div class="notice"><p id="request-message">{{ page.message }}</p></div>{% endif %}
+<ol class="cards task-steps">
+<li class="card"><h2>1. Standortangaben {{ page.data_year }}</h2><p>{% if page.site_saved %}<span class="badge badge--ok">gespeichert</span>{% else %}<span class="badge badge--warn">nicht erfasst</span>{% endif %}</p><a id="site-year-edit" class="button{% if page.site_saved %} button--secondary{% endif %}" href="{% url 'suppliers:site-year' page.request_id %}">{% if page.site_saved %}Ändern{% else %}Erfassen{% endif %}</a></li>
+<li class="card"><h2>2. Alle Teile auf einmal (CSV)</h2><p>Vorlage herunterladen, ausfüllen und wieder hochladen.</p><p class="link-actions"><a id="request-template" href="{% url 'suppliers:request-template' page.request_id %}">CSV-Vorlage herunterladen</a><a id="request-import" href="{% url 'suppliers:imports' page.request_id %}">Ausgefüllte CSV-Datei hochladen</a></p></li>
+</ol>
+<section class="section" aria-labelledby="parts-title">
+<div class="section-head"><h2 id="parts-title">Teileliste</h2><p>Oder jedes Teil einzeln erfassen.</p></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Teileliste"><table id="parts">
 <thead><tr><th scope="col">Teilenummer</th><th scope="col">Ihre Teilenummer</th><th scope="col">Bezeichnung</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
 <tbody>
 {% for row in page.rows %}<tr><td>{{ row.part_no }}</td><td>{{ row.supplier_part_no }}</td><td>{{ row.name }}</td><td>{{ row.status }}</td><td><a href="{% url 'suppliers:entry-step' page.request_id row.item_id 'path' %}">Bearbeiten<span class="u-visually-hidden"> {{ row.part_no }}</span></a></td></tr>
 {% endfor %}
 </tbody>
 </table></div>
+</section>
 {% endblock %}

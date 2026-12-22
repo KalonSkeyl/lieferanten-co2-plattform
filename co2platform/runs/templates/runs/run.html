@@ -1,17 +1,20 @@
 {% extends "platform/base.html" %}
 {% block title %}Berechnung {{ page.product_no }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>{% endblock %}
 {% block content %}
-<p class="link-bar"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a> · <a href="{% url 'runs:runs' %}">Zu den Berechnungsläufen</a></p>
-<h1>Berechnung {{ page.product_no }}</h1>
-<dl id="run-head">
+<div class="page-head">
+<div><h1>Berechnung {{ page.product_no }}</h1></div>
+{% if page.product_status %}<div class="page-actions"><a class="button" id="run-pact-export" href="{% url 'reporting:pact-preview' page.run_id %}">Exportieren (PACT-Datenmodell 3.0.3)</a></div>{% endif %}
+</div>
+<dl id="run-head" class="facts">
 <div><dt>Status</dt><dd id="run-status">{{ page.status }}</dd></div>
 <div><dt>Stichtag</dt><dd>{{ page.cutoff }}</dd></div>
 <div><dt>Bezugsjahr</dt><dd>{{ page.run_year }}</dd></div>
 </dl>
 {% if page.failure %}<p id="run-failure" role="alert">{{ page.failure }}</p>{% endif %}
 {% if page.product_status %}
-<h2>Ergebnis</h2>
-<p class="link-bar"><a id="run-pact-export" href="{% url 'reporting:pact-preview' page.run_id %}">Exportieren (PACT-Datenmodell 3.0.3)</a></p>
+<section class="section" aria-labelledby="result-title">
+<h2 id="result-title">Ergebnis</h2>
 <dl id="run-result">
 <div><dt>Produktstatus</dt><dd id="run-product-status">{{ page.product_status }}</dd></div>
 {% if page.pcf %}<div><dt>{{ page.label }}</dt><dd id="run-pcf">{{ page.pcf }} kg CO2e je Stück</dd></div>
@@ -23,12 +26,15 @@
 <div><dt>davon Lieferant Standort (Scope 1, Scope 2, Energie-Vorkette)</dt><dd>{{ page.sd_site }}</dd></div>
 <div><dt>davon Einsatzstoffe aus Lieferanten-Mengen</dt><dd>{{ page.sd_inputs }}</dd></div>{% endif %}
 </dl>
-{% if page.prefill_note %}<p id="run-prefill">{{ page.prefill_note }}</p>{% endif %}
+{% if page.prefill_note %}<p id="run-prefill" class="notice">{{ page.prefill_note }}</p>{% endif %}
+</section>
 {% if page.comparison %}{% include "runs/_comparison.html" %}{% endif %}
 {% if page.hotspots %}{% include "runs/_hotspots.html" %}{% endif %}
 {% if page.positions %}{% include "runs/_positions.html" %}{% endif %}
-<h2>Nicht nutzbare Daten</h2>
+<section class="section" aria-labelledby="reasons-title">
+<h2 id="reasons-title">Nicht nutzbare Daten</h2>
 {% if page.reasons %}<ul id="run-reasons">{% for reason in page.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<p id="run-reasons">Keine.</p>{% endif %}
+</section>
 {% endif %}
 {% if page.scope3 %}{% include "runs/_scope3.html" %}{% endif %}
 {% endblock %}

@@ -1,7 +1,9 @@
 {% extends "platform/base.html" %}
 {% block title %}Startseite{% endblock %}
 {% block content %}
-<h1>{{ org_name }}</h1>
-<p class="link-bar"><a id="supplier-requests" href="{% url 'suppliers:requests' %}">Ihre Datenanfragen</a></p>
-<p class="link-bar"><a href="{% url 'accounts:supplier-users' %}">Nutzer Ihrer Organisation</a></p>
+<div class="page-head"><div><h1>{{ org_name }}</h1><p class="page-meta">Hier beantworten Sie die CO2-Datenanfragen Ihres Kunden.</p></div></div>
+<ul class="cards">
+<li class="card"><h2>Datenanfragen</h2><p>Erfassen Sie Standortangaben und die Angaben je Teil, einzeln oder als CSV-Datei.</p><a id="supplier-requests" class="button" href="{% url 'suppliers:requests' %}">Ihre Datenanfragen</a></li>
+<li class="card"><h2>Nutzer</h2><p>Sehen Sie, wer in Ihrer Organisation Zugang hat.</p><a class="button button--secondary" href="{% url 'accounts:supplier-users' %}">Nutzer Ihrer Organisation</a></li>
+</ul>
 {% endblock %}

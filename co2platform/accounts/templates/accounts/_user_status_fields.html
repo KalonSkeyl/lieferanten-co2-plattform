@@ -7,5 +7,5 @@
 {% if target.issued_open %}<p>Dabei werden {{ target.issued_open }} offene Einladungen widerrufen, die {{ target.display_name|default:target.email }} ausgestellt hat.</p>{% endif %}
 {% if form.reason %}<label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>
 {{ form.reason }}{% endif %}
-<button type="submit" id="user-status-submit">{{ label }}</button>
-<p><a href="{{ back }}">Zurück zur Nutzerliste</a></p>
+<button type="submit" id="user-status-submit"{% if action != "unlock" %} class="button--danger"{% endif %}>{{ label }}</button>
+<a class="button button--secondary" href="{{ back }}">Abbrechen</a>

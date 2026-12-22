@@ -1,16 +1,33 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors or refusal %}Fehler: {% endif %}Standortangaben {{ page.data_year }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:request-start' page.request_id %}">Zur Teileliste</a></p>{% endblock %}
 {% block content %}
-<h1>Standortangaben {{ page.data_year }}</h1>
+<div class="page-head"><div><h1>Standortangaben {{ page.data_year }}</h1><p class="page-meta">Geben Sie fertige Werte für den ganzen Standort an. Die gesamte Produktionsmenge muss sich auf denselben Standort beziehen.</p></div></div>
 {% if refusal %}<div class="form-errors" id="conflict"><p>{{ refusal }}</p></div>{% endif %}
-<p>Geben Sie fertige Werte für den ganzen Standort an. Die gesamte Produktionsmenge muss sich auf denselben Standort beziehen.</p>
-<form method="post" action="{% url 'suppliers:site-year' page.request_id %}" novalidate>
+<form method="post" action="{% url 'suppliers:site-year' page.request_id %}" novalidate class="form-narrow">
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 {{ form.lock_version }}
-{% for field in form.visible_fields %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>
-{{ field }}
-{% endfor %}
+<fieldset class="form-section"><legend>Standort</legend>
+<label for="{{ form.site_ref.id_for_label }}">{{ form.site_ref.label }}</label>
+{{ form.site_ref }}
+<label for="{{ form.country.id_for_label }}">{{ form.country.label }}</label>
+{{ form.country }}
+</fieldset>
+<fieldset class="form-section"><legend>Emissionen des Standorts</legend>
+<label for="{{ form.site_scope1.id_for_label }}">{{ form.site_scope1.label }}</label>
+{{ form.site_scope1 }}
+<label for="{{ form.site_scope2_location.id_for_label }}">{{ form.site_scope2_location.label }}</label>
+{{ form.site_scope2_location }}
+</fieldset>
+<fieldset class="form-section"><legend>Verteilung auf die Teile</legend>
+<label for="{{ form.allocation_key.id_for_label }}">{{ form.allocation_key.label }}</label>
+{{ form.allocation_key }}
+<label for="{{ form.total_output.id_for_label }}">{{ form.total_output.label }}</label>
+{{ form.total_output }}
+<label for="{{ form.scrap_allowance_percent.id_for_label }}">{{ form.scrap_allowance_percent.label }}</label>
+{{ form.scrap_allowance_percent }}
+</fieldset>
 <button type="submit" id="site-year-save">Standortangaben speichern</button>
 </form>
 {% endblock %}

@@ -1,21 +1,22 @@
 {% extends "platform/base.html" %}
 {% block title %}PACT-Export {{ preview.product_no }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'runs:run' preview.run_id %}">Zum Lauf</a></p>{% endblock %}
 {% block content %}
-<p class="link-bar"><a href="{% url 'runs:run' preview.run_id %}">Zum Lauf</a></p>
-<h1>{{ preview.label }}</h1>
-<p>Produkt {{ preview.product_no }}, Bezugsjahr {{ preview.run_year }}, Lauf {{ preview.run_id }}</p>
+<div class="page-head">
+<div><h1>{{ preview.label }}</h1><p class="page-meta">Produkt {{ preview.product_no }}, Bezugsjahr {{ preview.run_year }}, Lauf {{ preview.run_id }}</p></div>
+{% if not preview.blocks %}<div class="page-actions"><form method="post" action="{% url 'reporting:pact-create' preview.run_id %}">{% csrf_token %}<button type="submit">Datei erzeugen</button></form></div>{% endif %}
+</div>
 {% if preview.blocks %}
-<h2>Export gesperrt</h2>
+<section class="notice notice--error"><h2>Export gesperrt</h2>
 <ul id="pact-blocks">{% for block in preview.blocks %}<li><code>{{ block.code }}</code> {{ block.text }}</li>
-{% endfor %}</ul>
+{% endfor %}</ul></section>
 {% else %}
-<dl id="pact-figures">{% for label, value in preview.figures %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+<dl id="pact-figures" class="facts">{% for label, value in preview.figures %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
 {% endfor %}</dl>
-<ul id="pact-warnings">{% for warning in preview.warnings %}<li>{{ warning }}</li>
-{% endfor %}</ul>
-<h2>Kommentar der Datei</h2>
+{% if preview.warnings %}<div class="notice notice--warning"><ul id="pact-warnings">{% for warning in preview.warnings %}<li>{{ warning }}</li>
+{% endfor %}</ul></div>{% else %}<ul id="pact-warnings" hidden></ul>{% endif %}
+<section class="section"><h2>Kommentar der Datei</h2>
 <ol id="pact-comment" lang="en">{% for text in preview.comments %}<li>{{ text }}</li>
-{% endfor %}</ol>
-<form method="post" action="{% url 'reporting:pact-create' preview.run_id %}">{% csrf_token %}<button type="submit">Datei erzeugen</button></form>
+{% endfor %}</ol></section>
 {% endif %}
 {% endblock %}

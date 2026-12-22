@@ -1,13 +1,15 @@
 {% extends "platform/base.html" %}
 {% block title %}Nutzer{% endblock %}
+{% block back %}{% if request.resolver_match.url_name == "organization-users" %}<p class="back-link"><a href="{% url 'accounts:organization-list' %}">Zur Lieferantenliste</a></p>{% endif %}{% endblock %}
 {% block content %}
-<h1>Nutzer: {{ users.org_name }}</h1>
-{% if users.hint %}<p class="hint">{{ users.hint }}</p>{% endif %}
-<div class="table-wrap"><table>
-<thead><tr><th scope="col">Name</th><th scope="col">E-Mail</th><th scope="col">Rolle</th><th scope="col">Status</th>{% if users.show_activated %}<th scope="col">Aktiviert</th>{% endif %}{% if users.show_last_login %}<th scope="col">Letzte Anmeldung</th>{% endif %}<th scope="col">Aktion</th></tr></thead>
+<div class="page-head"><div><h1>Nutzer: {{ users.org_name }}</h1><p class="page-meta">{{ users.rows|length }} Person{{ users.rows|length|pluralize:"en" }}</p></div></div>
+{% if users.hint %}<p class="notice">{{ users.hint }}</p>{% endif %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Nutzer"><table id="users">
+<thead><tr><th scope="col">Name</th><th scope="col">E-Mail</th><th scope="col">Rolle</th><th scope="col">Status</th>{% if users.show_activated %}<th scope="col">Aktiviert</th>{% endif %}{% if users.show_last_login %}<th scope="col">Letzte Anmeldung</th>{% endif %}<th scope="col">Aktionen</th></tr></thead>
 <tbody>
 {% for row in users.rows %}
-<tr id="user-{{ row.user_id }}"><td>{{ row.display_name }}</td><td>{{ row.email }}</td><td>{{ row.role }}</td><td>{{ row.status_label }}{% if row.lock %} ({{ row.lock }}){% endif %}</td>{% if users.show_activated %}<td>{{ row.activated_at|date:"d.m.Y" }}</td>{% endif %}{% if users.show_last_login %}<td>{{ row.last_login|date:"d.m.Y H:i" }}</td>{% endif %}<td>{% for action, label in row.actions %}<a href="{% url users.status_route row.user_id action %}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>
+<tr id="user-{{ row.user_id }}"><td>{{ row.display_name }}</td><td>{{ row.email }}</td><td>{{ row.role }}</td><td>{{ row.status_label }}{% if row.lock %} ({{ row.lock }}){% endif %}</td>{% if users.show_activated %}<td>{{ row.activated_at|date:"d.m.Y" }}</td>{% endif %}{% if users.show_last_login %}<td>{{ row.last_login|date:"d.m.Y H:i" }}</td>{% endif %}<td>{% if row.actions %}<div class="row-actions">{% for action, label in row.actions %}<a href="{% url users.status_route row.user_id action %}" class="button button--small {% if action == 'unlock' %}button--secondary{% else %}button--danger{% endif %}">{{ label }}<span class="u-visually-hidden">: {{ row.display_name|default:row.email }}</span></a>{% endfor %}</div>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7">Keine Nutzer.</td></tr>
 {% endfor %}
 </tbody>
 </table></div>

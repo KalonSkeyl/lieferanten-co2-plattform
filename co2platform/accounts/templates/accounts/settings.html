@@ -1,20 +1,35 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Unternehmensdaten{% endblock %}
 {% block content %}
-<h1>Unternehmensdaten</h1>
+<div class="page-head"><div><h1>Unternehmensdaten</h1><p class="page-meta">Angaben für Berichte, PACT-Export und die Seiten Ihrer Lieferanten.</p></div></div>
+{% if not may_change %}<p class="notice">Nur Administratoren können diese Angaben ändern.</p>{% endif %}
 <form method="post" action="{% url 'accounts:settings' %}" novalidate>
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 {{ form.version }}
-{% for field in form.visible_fields %}
-{% if field.name == "confirm_commitments" %}
-<p>{{ field }} <label for="{{ field.id_for_label }}">{{ field.label }}</label></p>
-{% else %}
-<label for="{{ field.id_for_label }}">{{ field.label }}</label>
-{{ field }}
-{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
-{% endif %}
-{% endfor %}
-{% if may_change %}<button type="submit" id="settings-save">Speichern</button>{% endif %}
+<div class="grid-wide">
+<fieldset class="form-section"><legend>Unternehmen</legend>
+{% include "platform/_field.html" with field=form.company_name %}
+{% include "platform/_field.html" with field=form.company_ids %}
+{% include "platform/_field.html" with field=form.company_domain %}
+{% include "platform/_field.html" with field=form.default_country %}
+</fieldset>
+<fieldset class="form-section"><legend>Kontakt für Lieferanten</legend>
+{% include "platform/_field.html" with field=form.contact_label %}
+{% include "platform/_field.html" with field=form.contact_email %}
+{% include "platform/_field.html" with field=form.privacy_url %}
+</fieldset>
+<fieldset class="form-section"><legend>Zusagen</legend>
+{% include "platform/_field.html" with field=form.commitments %}
+{% include "platform/_field.html" with field=form.confirm_commitments %}
+</fieldset>
+<fieldset class="form-section"><legend>Vorgaben für Auswertung und Anfragen</legend>
+{% include "platform/_field.html" with field=form.top_supplier_n %}
+{% include "platform/_field.html" with field=form.deviation_threshold_percent %}
+{% include "platform/_field.html" with field=form.request_due_days_default %}
+{% include "platform/_field.html" with field=form.hotspot_n %}
+</fieldset>
+</div>
+{% if may_change %}<div class="form-footer"><button type="submit" id="settings-save">Speichern</button></div>{% endif %}
 </form>
 {% endblock %}

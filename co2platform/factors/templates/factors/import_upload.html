@@ -1,16 +1,19 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Faktoren importieren{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'factors:factors' %}">Zur Faktor-Datenbank</a></p>{% endblock %}
 {% block content %}
-<h1>Faktoren importieren</h1>
-<p>CSV mit den Spalten nach PR-L.1, UTF-8, Trennzeichen Semikolon oder Komma. Höchstens 2 MB und 5 000 Datenzeilen. Die Datei wird erst geprüft; übernommen wird sie erst nach Ihrer Bestätigung, ganz oder gar nicht.</p>
-<form method="post" action="{% url 'factors:import-upload' %}" enctype="multipart/form-data" novalidate>
+<div class="page-head"><div><h1>Faktoren importieren</h1></div></div>
+<div class="grid-main">
+<form method="post" action="{% url 'factors:import-upload' %}" enctype="multipart/form-data" novalidate class="panel">
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 <label for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
 {{ form.file }}
 <label for="{{ form.factor_set_id.id_for_label }}">{{ form.factor_set_id.label }}</label>
 {{ form.factor_set_id }}
-<p class="help">{{ form.factor_set_id.help_text }}</p>
+<p class="help" id="{{ form.factor_set_id.auto_id }}_helptext">{{ form.factor_set_id.help_text }}</p>
 <button type="submit" id="import-check">Datei prüfen</button>
 </form>
+<aside class="notice" aria-label="Dateiformat"><p>CSV mit den Spalten nach PR-L.1, UTF-8, Trennzeichen Semikolon oder Komma. Höchstens 2 MB und 5 000 Datenzeilen. Die Datei wird erst geprüft; übernommen wird sie erst nach Ihrer Bestätigung, ganz oder gar nicht.</p></aside>
+</div>
 {% endblock %}

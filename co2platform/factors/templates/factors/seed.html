@@ -1,12 +1,15 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if error %}Fehler: {% endif %}Mitgelieferten Seed laden{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'factors:sets' %}">Zu den Faktorsätzen</a></p>{% endblock %}
 {% block content %}
-<h1>Mitgelieferten Seed laden</h1>
+<div class="page-head"><div><h1>Mitgelieferten Seed laden</h1></div></div>
 {% if error %}<div class="form-errors" id="seed-error"><p>{{ error }}</p></div>{% endif %}
 {% if offer.installed %}
+<div class="panel form-narrow">
 <p id="seed-counts">Der Seed enthält {{ offer.factors }} Faktoren, {{ offer.materials }} Materialien und {{ offer.aliases }} Aliasse. Übernommen wird alles in einem Schritt, dazu ein Faktorsatz-Entwurf SEED mit einem Eintrag je Faktor.</p>
-<form method="post" action="{% url 'factors:seed' %}">{% csrf_token %}<button type="submit" id="seed-load">Seed laden</button></form>
+<div class="actions"><form method="post" action="{% url 'factors:seed' %}">{% csrf_token %}<button type="submit" id="seed-load">Seed laden</button></form></div>
+</div>
 {% else %}
-<p id="seed-missing">{{ no_seed }}</p>
+<p id="seed-missing" class="notice notice--warning">{{ no_seed }}</p>
 {% endif %}
 {% endblock %}

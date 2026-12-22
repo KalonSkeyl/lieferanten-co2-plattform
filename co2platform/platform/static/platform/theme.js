@@ -1,6 +1,7 @@
 // Colour scheme: the choice of the toggle in the header is kept in localStorage and set as data-theme
 // ("light" or "dark") on <html>. Without a choice the system setting decides (CSS prefers-color-scheme).
 // Loaded in <head> without defer so the scheme is set before the first paint. No innerHTML.
+// It also sets the class "js" on <html> for the menu layout of app.css.
 (function () {
   "use strict";
 
@@ -35,6 +36,10 @@
     }
     return media !== null && media.matches;
   }
+
+  // Marks that scripts run, before the first paint: below the desktop width the menu then waits
+  // behind its button (nav.js) instead of standing open above the content.
+  root.classList.add("js");
 
   var initial = stored();
   if (initial !== null) {

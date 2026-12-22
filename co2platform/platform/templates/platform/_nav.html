@@ -1,0 +1,8 @@
+<div class="sidebar" id="site-menu"{% if nav.kind == "operator" %} data-drawer-part{% endif %}>
+<nav class="main-nav" aria-label="Hauptnavigation">
+{% for group in nav.groups %}{% if group.title %}<p class="nav-group" id="nav-group-{{ forloop.counter }}">{{ group.title }}</p>{% endif %}
+<ul{% if group.title %} aria-labelledby="nav-group-{{ forloop.counter }}"{% endif %}>
+{% for link in group.links %}<li><a href="{{ link.url }}"{% if link.current %} aria-current="{{ link.current }}"{% endif %}>{{ link.label }}</a></li>
+{% endfor %}</ul>
+{% endfor %}</nav>
+</div>

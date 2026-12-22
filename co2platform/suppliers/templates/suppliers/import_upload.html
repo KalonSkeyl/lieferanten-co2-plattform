@@ -1,14 +1,16 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}CSV-Datei hochladen{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:request-start' page.request_id %}">Zurück zur Datenanfrage</a></p>{% endblock %}
 {% block content %}
-<h1>CSV-Datei hochladen</h1>
-<p>Die ausgefüllte Vorlage „Rechenhilfe“ der Datenanfrage {{ page.data_year }}, UTF-8, Trennzeichen Semikolon, höchstens 2 MB und 5 000 Datenzeilen. Die Datei wird erst geprüft; Ihre Entwürfe ändern sich erst nach Ihrer Bestätigung, alle oder keiner.</p>
-<form method="post" action="{% url 'suppliers:imports' page.request_id %}" enctype="multipart/form-data" novalidate>
+<div class="page-head"><div><h1>CSV-Datei hochladen</h1></div></div>
+<div class="grid-main">
+<form method="post" action="{% url 'suppliers:imports' page.request_id %}" enctype="multipart/form-data" novalidate class="panel">
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 <label for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
 {{ form.file }}
 <button type="submit" id="import-check">Prüfen</button>
 </form>
-<p><a href="{% url 'suppliers:request-start' page.request_id %}">Zurück zur Datenanfrage</a></p>
+<aside class="notice" aria-label="Dateiformat"><p>Die ausgefüllte Vorlage „Rechenhilfe“ der Datenanfrage {{ page.data_year }}, UTF-8, Trennzeichen Semikolon, höchstens 2 MB und 5 000 Datenzeilen. Die Datei wird erst geprüft; Ihre Entwürfe ändern sich erst nach Ihrer Bestätigung, alle oder keiner.</p></aside>
+</div>
 {% endblock %}

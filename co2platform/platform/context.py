@@ -10,6 +10,7 @@ from django.http import HttpRequest
 
 from co2platform.platform.access import Actor, current_actor
 from co2platform.platform.errors import TEXTS
+from co2platform.platform.navigation import Navigation, main_nav
 
 # Set by the actor middleware from the organization it loads anyway (06 5.3: no extra query).
 setup_open: ContextVar[bool] = ContextVar("setup_open", default=False)
@@ -24,6 +25,8 @@ def bind_setup_banner(show: bool) -> Iterator[None]:
         setup_open.reset(token)
 
 
-def request_actor(request: HttpRequest) -> dict[str, Actor | str | None]:
+def request_actor(request: HttpRequest) -> dict[str, Actor | Navigation | str | None]:
+    """Actor, setup banner and main navigation (07 5.1) of the page frame."""
     banner = TEXTS["E_SETUP_INCOMPLETE"] if setup_open.get() else ""
-    return {"actor": current_actor.get(), "setup_banner": banner}
+    actor = current_actor.get()
+    return {"actor": actor, "setup_banner": banner, "nav": main_nav(actor, request.path)}

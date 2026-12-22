@@ -1,13 +1,16 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Sammeleinladung{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'accounts:organization-list' %}">Zur Lieferantenliste</a></p>{% endblock %}
 {% block content %}
-<h1>Sammeleinladung</h1>
-<p>CSV nach PR-D.7 mit den Spalten <code>ERP-Lieferantennummer</code> und <code>E-Mail-Adresse</code>, UTF-8, Trennzeichen Semikolon, höchstens 1 MB und 1 000 Datenzeilen. Die erste Adresse eines Lieferanten ohne Administrator wird Administrator, jede weitere Mitglied. Die Datei wird erst geprüft; Einladungen entstehen erst nach Ihrer Bestätigung, alle oder keine.</p>
-<form method="post" action="{% url 'erp:invitations-upload' %}" enctype="multipart/form-data" novalidate>
+<div class="page-head"><div><h1>Sammeleinladung</h1><p class="page-meta">Mehrere Personen bei Ihren Lieferanten auf einmal einladen.</p></div></div>
+<div class="grid-main">
+<form method="post" action="{% url 'erp:invitations-upload' %}" enctype="multipart/form-data" novalidate class="panel">
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 <label for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
 {{ form.file }}
 <button type="submit" id="invitations-check">Prüfen</button>
 </form>
+<aside class="notice" aria-label="Dateiformat"><p>CSV nach PR-D.7 mit den Spalten <code>ERP-Lieferantennummer</code> und <code>E-Mail-Adresse</code>, UTF-8, Trennzeichen Semikolon, höchstens 1 MB und 1 000 Datenzeilen. Die erste Adresse eines Lieferanten ohne Administrator wird Administrator, jede weitere Mitglied. Die Datei wird erst geprüft; Einladungen entstehen erst nach Ihrer Bestätigung, alle oder keine.</p></aside>
+</div>
 {% endblock %}

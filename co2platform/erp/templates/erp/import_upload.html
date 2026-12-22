@@ -1,9 +1,9 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}ERP-Import{% endblock %}
 {% block content %}
-<h1>ERP-Import</h1>
-<p>Teilestamm und Stückliste als CSV nach PR-B.1, UTF-8, Trennzeichen Semikolon oder Komma; eine Datei oder beide, zusammen höchstens 9,9 MB und je 50 000 Datenzeilen. Der Teilestamm ist ein Vollabzug: fehlende Teile entfallen. Die Dateien werden erst geprüft; übernommen werden sie erst nach Ihrer Bestätigung, ganz oder gar nicht.</p>
-<form method="post" action="{% url 'erp:import-upload' %}" enctype="multipart/form-data" novalidate>
+<div class="page-head"><div><h1>ERP-Import</h1><p class="page-meta">Teilestamm und Stückliste aus Ihrem ERP-System prüfen und übernehmen.</p></div></div>
+<div class="grid-main">
+<form method="post" action="{% url 'erp:import-upload' %}" enctype="multipart/form-data" novalidate class="panel">
 {% csrf_token %}
 {% include "platform/_form_errors.html" %}
 <label for="{{ form.parts.id_for_label }}">{{ form.parts.label }}</label>
@@ -12,4 +12,6 @@
 {{ form.bom }}
 <button type="submit" id="import-check">Prüfen</button>
 </form>
+<aside class="notice" aria-label="Dateiformat"><p>Teilestamm und Stückliste als CSV nach PR-B.1, UTF-8, Trennzeichen Semikolon oder Komma; eine Datei oder beide, zusammen höchstens 9,9 MB und je 50 000 Datenzeilen. Der Teilestamm ist ein Vollabzug: fehlende Teile entfallen. Die Dateien werden erst geprüft; übernommen werden sie erst nach Ihrer Bestätigung, ganz oder gar nicht.</p></aside>
+</div>
 {% endblock %}

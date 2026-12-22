@@ -1,18 +1,20 @@
 {% extends "platform/base.html" %}
 {% block title %}Faktor-Datenbank{% endblock %}
 {% block content %}
-<h1>Faktor-Datenbank</h1>
-<p class="link-bar"><a href="{% url 'factors:import-upload' %}">Faktoren importieren</a> · <a href="{% url 'factors:sets' %}">Faktorsätze</a></p>
+<div class="page-head">
+<div><h1>Faktor-Datenbank</h1><p class="page-meta">{{ factors.rows|length }} Faktor{{ factors.rows|length|pluralize:"en" }}{% if factors.truncated %} (gekürzt){% endif %}</p></div>
+<div class="page-actions"><a class="button button--secondary" href="{% url 'factors:import-upload' %}">Faktoren importieren</a></div>
+</div>
 {% if factors.rows %}
-<div class="table-wrap"><table id="factor-list">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Faktoren"><table id="factor-list">
 <thead><tr><th scope="col">Faktor</th><th scope="col">Aktivität</th><th scope="col">Region</th><th scope="col">Wert (kg CO2e je Einheit)</th><th scope="col">Faktorjahr</th><th scope="col">Quelle und Version</th><th scope="col">Lizenzvermerk</th></tr></thead>
 <tbody>
 {% for row in factors.rows %}<tr><td>{{ row.factor_id }}</td><td>{{ row.activity_key }}</td><td>{{ row.region }}</td><td>{{ row.value }} je {{ row.unit }}</td><td>{{ row.factor_year|default:"unbekannt" }}</td><td><a href="{{ row.source_url }}" rel="noopener noreferrer">{{ row.source }}</a></td><td>{{ row.licence }}</td></tr>
 {% endfor %}
 </tbody>
 </table></div>
+{% if factors.truncated %}<p class="note">Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
 {% else %}
-<p>Noch keine Faktoren geladen.</p>
+<div class="empty"><p>Noch keine Faktoren geladen.</p><p>Laden Sie den mitgelieferten Seed unter Faktorsätze oder importieren Sie eine CSV-Datei.</p><div class="actions"><a class="button" href="{% url 'factors:sets' %}">Zu den Faktorsätzen</a><a class="button button--secondary" href="{% url 'factors:import-upload' %}">Faktoren importieren</a></div></div>
 {% endif %}
-{% if factors.truncated %}<p>Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
 {% endblock %}

@@ -1,6 +1,7 @@
-<h2>Hotspots</h2>
+<section class="section" aria-labelledby="hotspots-title">
+<h2 id="hotspots-title">Hotspots</h2>
 {% for table in page.hotspots %}
-<div class="table-wrap"><table class="hotspots" id="hotspots-{{ forloop.counter }}">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Hotspots nach {{ table.dimension }}"><table class="hotspots" id="hotspots-{{ forloop.counter }}">
 <caption>Hotspots nach {{ table.dimension }}</caption>
 <thead><tr><th scope="col">{{ table.dimension }}</th><th scope="col">kg CO2e</th><th scope="col">Anteil</th><th scope="col">kumuliert</th><th scope="col">bis 80 %</th><th scope="col">Grenze</th></tr></thead>
 <tbody>
@@ -9,4 +10,7 @@
 {% endfor %}</tbody>
 </table></div>
 {% endfor %}
+<details class="more"><summary>Was die Spalte Grenze bedeutet</summary>
 <p>Grenze: C fertiger CO2-Wert bis zum Werkstor des Lieferanten, S Materialherstellung und Standort des Lieferanten, M nur Materialherstellung, Z Zusatzkomponente. Damit ist sichtbar, wenn ein Hotspot nur deshalb oben steht, weil seine Grenze weiter ist.</p>
+</details>
+</section>

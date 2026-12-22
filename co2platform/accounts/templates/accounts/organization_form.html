@@ -1,8 +1,9 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if form.errors %}Fehler: {% endif %}Lieferant anlegen{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'accounts:organization-list' %}">Zur Lieferantenliste</a></p>{% endblock %}
 {% block content %}
-<h1>Lieferant anlegen</h1>
-<form method="post" action="{% url 'accounts:organization-create' %}" hx-post="{% url 'accounts:organization-create' %}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop" novalidate>
+<div class="page-head"><div><h1>Lieferant anlegen</h1><p class="page-meta">Danach laden Sie die erste Person des Lieferanten ein.</p></div></div>
+<form class="form-narrow" method="post" action="{% url 'accounts:organization-create' %}" hx-post="{% url 'accounts:organization-create' %}" hx-target="this" hx-swap="innerHTML" hx-sync="this:drop" novalidate>
 {% include "accounts/_organization_fields.html" %}
 </form>
 {% endblock %}

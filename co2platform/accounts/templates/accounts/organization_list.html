@@ -1,28 +1,23 @@
 {% extends "platform/base.html" %}
 {% block title %}Lieferanten{% endblock %}
 {% block content %}
-<h1>Lieferanten</h1>
-<p class="link-bar"><a href="{% url 'reporting:dashboard' %}">Übersicht</a></p>
-{% if organizations.may_list_operator_users %}<p class="link-bar"><a href="{% url 'accounts:operator-users' %}">Nutzer der Betreiber-Organisation</a></p>{% endif %}
-{% if organizations.may_import_erp %}<p class="link-bar"><a href="{% url 'erp:import-upload' %}">ERP-Import</a></p>{% endif %}
-<p class="link-bar"><a href="{% url 'suppliers:products' %}">Produkte und Datenanfragen</a></p>
-<p class="link-bar"><a href="{% url 'suppliers:ranking' %}">Rangfolge nach Einkaufswert</a></p>
-<p class="link-bar"><a href="{% url 'suppliers:reviews' %}">Prüfliste der eingereichten Angaben</a></p>
-{% if organizations.may_invite_bulk %}<p class="link-bar"><a href="{% url 'erp:invitations-upload' %}">Sammeleinladung</a></p>{% endif %}
-{% if organizations.may_create %}<p class="link-bar"><a href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a></p>{% endif %}
+<div class="page-head">
+<div><h1>Lieferanten</h1><p class="page-meta">{{ organizations.rows|length }} Lieferant{{ organizations.rows|length|pluralize:"en" }}{% if organizations.truncated %} (gekürzt){% endif %}</p></div>
+{% if organizations.may_create or organizations.may_invite_bulk %}<div class="page-actions">{% if organizations.may_invite_bulk %}<a class="button button--secondary" href="{% url 'erp:invitations-upload' %}">Sammeleinladung</a>{% endif %}{% if organizations.may_create %}<a class="button" href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a>{% endif %}</div>{% endif %}
+</div>
 {% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
 {% if organizations.rows %}
-<div class="table-wrap"><table>
-<thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Aktion</th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Lieferanten"><table id="organizations">
+<thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Aktionen</th>{% if organizations.may_assign_erp_number %}<th scope="col">ERP-Nummer zuordnen</th>{% endif %}</tr></thead>
 <tbody>
 {% for row in organizations.rows %}
-<tr><td>{{ row.name }}</td><td>{% if row.status == "active" %}aktiv{% else %}deaktiviert{% endif %}</td><td><a href="{% url 'accounts:user-invite' row.id %}">Person einladen</a> · <a href="{% url 'accounts:organization-users' row.id %}">Nutzer</a>{% for action, label in row.actions %} · <a href="{% url 'accounts:organization-status' row.id action %}">{{ label }}</a>{% endfor %}{% if organizations.may_assign_erp_number %}
-<form method="post" action="{% url 'erp:supplier-number' row.id %}">{% csrf_token %}<label>ERP-Nummer <input name="supplier_no" maxlength="40"></label> <label>Land <input name="country" maxlength="2" size="2"></label> <button type="submit">Zuordnen</button></form>{% endif %}</td></tr>
+<tr><td>{{ row.name }}</td><td>{% if row.status == "active" %}<span class="badge badge--ok">aktiv</span>{% else %}<span class="badge badge--off">deaktiviert</span>{% endif %}</td><td><div class="row-actions"><a class="button button--small" href="{% url 'accounts:user-invite' row.id %}">Person einladen<span class="u-visually-hidden">: {{ row.name }}</span></a><a class="button button--secondary button--small" href="{% url 'accounts:organization-users' row.id %}">Nutzer<span class="u-visually-hidden"> von {{ row.name }}</span></a>{% for action, label in row.actions %}<a class="button button--small {% if action == 'deactivate' %}button--danger{% else %}button--secondary{% endif %}" href="{% url 'accounts:organization-status' row.id action %}">{{ label }}<span class="u-visually-hidden">: {{ row.name }}</span></a>{% endfor %}</div></td>{% if organizations.may_assign_erp_number %}
+<td><form method="post" action="{% url 'erp:supplier-number' row.id %}" class="inline-form">{% csrf_token %}<label>ERP-Nummer <input name="supplier_no" maxlength="40"></label><label>Land <input name="country" maxlength="2" size="2"></label><button type="submit" class="button--secondary button--small">Zuordnen<span class="u-visually-hidden">: {{ row.name }}</span></button></form></td>{% endif %}</tr>
 {% endfor %}
 </tbody>
 </table></div>
+{% if organizations.truncated %}<p class="note">Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
 {% else %}
-<p>Noch keine Lieferanten angelegt.</p>
+<div class="empty"><p>Noch keine Lieferanten angelegt.</p>{% if organizations.may_create or organizations.may_import_erp %}<p>Legen Sie einen Lieferanten an oder übernehmen Sie Ihre Lieferanten mit dem ERP-Import.</p><div class="actions">{% if organizations.may_create %}<a class="button" href="{% url 'accounts:organization-create' %}">Lieferant anlegen</a>{% endif %}{% if organizations.may_import_erp %}<a class="button button--secondary" href="{% url 'erp:import-upload' %}">ERP-Import</a>{% endif %}</div>{% endif %}</div>
 {% endif %}
-{% if organizations.truncated %}<p>Die Liste ist gekürzt; Blättern und Suche kommen später.</p>{% endif %}
 {% endblock %}

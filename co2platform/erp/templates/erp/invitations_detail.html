@@ -1,32 +1,37 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if refusal %}Fehler: {% endif %}Sammeleinladung {{ page.file_name }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'erp:invitations-upload' %}">Zur Sammeleinladung</a></p>{% endblock %}
 {% block content %}
-<h1>Sammeleinladung</h1>
+<div class="page-head"><div><h1>Sammeleinladung</h1><p class="page-meta">Prüfbericht und Vorschau</p></div></div>
 {% if refusal %}<div class="form-errors"><p>{{ refusal }}</p></div>{% endif %}
-<dl>
-<dt>Datei</dt><dd>{{ page.file_name }} ({{ page.row_count }} Datenzeilen)</dd>
-<dt>SHA-256</dt><dd><code>{{ page.sha256 }}</code></dd>
-<dt>Zustand</dt><dd id="invitations-state">{{ page.state_label }}</dd>
+<dl class="facts">
+<div><dt>Datei</dt><dd>{{ page.file_name }} ({{ page.row_count }} Datenzeilen)</dd></div>
+<div><dt>Zustand</dt><dd id="invitations-state">{{ page.state_label }}</dd></div>
 </dl>
+<details class="more"><summary>Technische Angaben</summary>
+<dl><dt>SHA-256</dt><dd><code>{{ page.sha256 }}</code></dd></dl>
+</details>
 {% if page.state == "validated" %}
-<p id="invitations-preview">{{ page.invitations }} Einladung{{ page.invitations|pluralize:"en" }} an {{ page.suppliers }} Lieferant{{ page.suppliers|pluralize:"en" }}</p>
+<p id="invitations-preview" class="notice">{{ page.invitations }} Einladung{{ page.invitations|pluralize:"en" }} an {{ page.suppliers }} Lieferant{{ page.suppliers|pluralize:"en" }}</p>
 {% endif %}
 {% with rows=findings|default:page.report %}
 {% if rows %}
-<h2>Prüfbericht</h2>
-<div class="table-wrap"><table id="invitations-report">
+<section class="section"><div class="section-head"><h2 id="report-title">Prüfbericht</h2><p>{{ rows|length }} Eintr{{ rows|length|pluralize:"ag,äge" }}</p></div>
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="report-title"><table id="invitations-report">
 <thead><tr><th scope="col">Zeile</th><th scope="col">Spalte</th><th scope="col">Gelesener Wert</th><th scope="col">Problem</th><th scope="col">Kennung</th></tr></thead>
 <tbody>
 {% for row in rows %}<tr><td>{% if row.line %}{{ row.line }}{% endif %}</td><td>{{ row.column }}</td><td>{{ row.value }}</td><td>{{ row.text }}</td><td>{{ row.code }}</td></tr>
 {% endfor %}
 </tbody>
-</table></div>
+</table></div></section>
 {% endif %}
 {% endwith %}
 {% if page.may_apply %}
+<div class="actions">
 <form method="post" action="{% url 'erp:invitations-apply' page.import_id %}">{% csrf_token %}<button type="submit" id="invitations-apply">Einladungen senden</button></form>
-<form method="post" action="{% url 'erp:invitations-discard' page.import_id %}">{% csrf_token %}<button type="submit" id="invitations-discard">Verwerfen</button></form>
+<form method="post" action="{% url 'erp:invitations-discard' page.import_id %}">{% csrf_token %}<button type="submit" id="invitations-discard" class="button--secondary">Verwerfen</button></form>
+</div>
 {% else %}
-<p class="link-bar"><a href="{% url 'erp:invitations-upload' %}">Weitere Datei prüfen</a></p>
+<p class="link-actions"><a href="{% url 'erp:invitations-upload' %}">Weitere Datei prüfen</a></p>
 {% endif %}
 {% endblock %}

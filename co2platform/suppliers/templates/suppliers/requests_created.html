@@ -1,10 +1,11 @@
 {% extends "platform/base.html" %}
 {% block title %}Anfragen erstellt{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:products' %}">Zu den Produkten</a></p>{% endblock %}
 {% block content %}
-<h1>Anfragen erstellt</h1>
-<p>Es wurde keine E-Mail versendet. Tragen Sie je Anfrage die Liefermengen ein.</p>
-<ul id="requests-created">
-{% for item in created %}<li>{{ item.supplier_name }}: {{ item.items }} Teil{{ item.items|pluralize:"e" }} · <a href="{% url 'suppliers:quantities' item.request_id %}">Liefermengen eintragen</a></li>
+<div class="page-head"><div><h1>Anfragen erstellt</h1></div></div>
+<p class="notice notice--success">Es wurde keine E-Mail versendet. Tragen Sie je Anfrage die Liefermengen ein.</p>
+<ul id="requests-created" class="cards">
+{% for item in created %}<li class="card"><h2>{{ item.supplier_name }}</h2><p>{{ item.items }} Teil{{ item.items|pluralize:"e" }}</p><a class="button" href="{% url 'suppliers:quantities' item.request_id %}">Liefermengen eintragen<span class="u-visually-hidden">: {{ item.supplier_name }}</span></a></li>
 {% endfor %}
 </ul>
 {% endblock %}

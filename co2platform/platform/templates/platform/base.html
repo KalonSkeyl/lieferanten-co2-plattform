@@ -11,24 +11,37 @@
 <link rel="stylesheet" href="{% static 'platform/app.css' %}">
 <script src="{% static 'vendor/htmx-2.0.11.min.js' %}" defer></script>
 <script src="{% static 'platform/htmx-errors.js' %}" defer></script>
+{% block frame_script %}{% if nav %}<script src="{% static 'platform/nav.js' %}" defer></script>{% endif %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="{% block layout %}{% if nav %}layout-app layout-{{ nav.kind }}{% else %}layout-plain{% endif %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 <a class="skip-link" href="#main">Zum Inhalt springen</a>
-<header class="site-header">
-  <div class="site-header-inner">
-    <a class="site-name" href="/">CO2-Plattform</a>
-    <div class="site-actions">
+<header class="topbar">
+  <div class="topbar-inner">
+    {% block menu_button %}{% if nav %}<button type="button" class="menu-toggle button--secondary" id="menu-open" aria-controls="menu-drawer" aria-expanded="false">{% if nav.kind == "operator" %}Menü{% else %}Konto{% endif %}</button>{% endif %}{% endblock %}
+    <a class="site-name" href="{% if nav %}{{ nav.home_url }}{% else %}/{% endif %}">CO2-Plattform</a>
+    <div class="account" id="account" data-drawer-part>
       {% if actor %}
+      {% if nav %}<p class="account-role">{{ nav.account_label }}</p>{% endif %}
       <a href="/account/password/" class="password-change">Passwort ändern</a>
-      <form method="post" action="/account/logout/" class="logout">{% csrf_token %}<button type="submit" id="logout">Abmelden</button></form>
+      <form method="post" action="/account/logout/" class="logout">{% csrf_token %}<button type="submit" id="logout" class="button--secondary">Abmelden</button></form>
       {% endif %}
       <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false" hidden>Dunkelmodus</button>
     </div>
   </div>
 </header>
+<div class="shell">
+{% block nav %}{% if nav %}{% include "platform/_nav.html" %}{% endif %}{% endblock %}
+<div class="page">
 {% if setup_banner %}<div class="setup-banner" id="setup-banner"><p>{{ setup_banner }} <a href="/operator/setup/">Zur Einrichtung</a></p></div>{% endif %}
 <div id="status" role="status">{% block messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endblock %}</div>
 <div id="alert" role="alert"></div>
-<main id="main" class="{% block main_class %}{% endblock %}">{% block content %}{% endblock %}</main>
+{% block back %}{% endblock %}
+<main id="main" tabindex="-1" class="{% block main_class %}{% endblock %}">
+{% block tabs %}{% if nav.tabs %}<nav class="tabs" aria-label="{{ nav.tabs_label }}"><ul>{% for link in nav.tabs %}<li><a href="{{ link.url }}"{% if link.current %} aria-current="{{ link.current }}"{% endif %}>{{ link.label }}</a></li>{% endfor %}</ul></nav>{% endif %}{% endblock %}
+{% block content %}{% endblock %}
+</main>
+</div>
+</div>
+{% block drawer %}{% if nav %}<dialog class="drawer" id="menu-drawer" aria-labelledby="menu-title"><div class="drawer-body" id="menu-body"><div class="drawer-head"><p class="drawer-title" id="menu-title">{% if nav.kind == "operator" %}Menü{% else %}Konto{% endif %}</p><button type="button" class="drawer-close button--secondary" id="menu-close">Schließen</button></div></div></dialog>{% endif %}{% endblock %}
 </body>
 </html>

@@ -29,11 +29,12 @@
 <label for="id_line-{{ line.line_id }}-input_mass_kg">Einsatzmasse in kg je {{ page.base_unit }}<span class="u-visually-hidden">, Zeile {{ line.n }}</span></label>
 {% if line.mass_error %}<p id="id_line-{{ line.line_id }}-input_mass_kg_error">{{ line.mass_error }}</p>{% endif %}
 <input type="text" inputmode="decimal" id="id_line-{{ line.line_id }}-input_mass_kg" name="line-{{ line.line_id }}-input_mass_kg" value="{{ line.mass }}"{% if line.mass_error %} aria-invalid="true"{% endif %}{% if view.focus == line.mass_id %} autofocus{% endif %}>
-{% if page.writable %}<button type="submit" id="line-{{ line.line_id }}-save" name="action" value="line_save:{{ line.line_id }}">Zeile speichern<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
-<button type="submit" id="line-{{ line.line_id }}-delete" name="action" value="line_delete:{{ line.line_id }}">Zeile löschen<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>{% endif %}
+{% if page.writable %}<button type="submit" id="line-{{ line.line_id }}-save" name="action" value="line_save:{{ line.line_id }}" class="button--secondary">Zeile speichern<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>
+<button type="submit" id="line-{{ line.line_id }}-delete" name="action" value="line_delete:{{ line.line_id }}" class="button--danger">Zeile löschen<span class="u-visually-hidden">, Zeile {{ line.n }}</span></button>{% endif %}
 </div>
 {% endfor %}
-{% if page.writable %}<button type="submit" id="line-add-material" name="action" value="line_add:material:{{ page.next_line_id }}"{% if view.focus == "line-add-material" %} autofocus{% endif %}>Werkstoff hinzufügen</button>{% endif %}
+{% if not view.lines %}<p class="empty">Noch kein Werkstoff erfasst. Fügen Sie die Werkstoffe hinzu, aus denen das Teil besteht.</p>{% endif %}
+{% if page.writable %}<button type="submit" id="line-add-material" name="action" value="line_add:material:{{ page.next_line_id }}" class="button--secondary"{% if view.focus == "line-add-material" %} autofocus{% endif %}>Werkstoff hinzufügen</button>{% endif %}
 {% else %}
 <dl id="summary">
 <dt>Lieferweg</dt><dd>{{ view.path_label }}</dd>
@@ -44,5 +45,5 @@
 </dl>
 {% if not page.submittable %}<p id="item-status">Status: {{ page.status_label }}</p>{% endif %}
 {% endif %}
-{% if page.writable %}<button type="submit" id="step-next" name="action" value="next"{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
-<button type="submit" id="step-save" name="action" value="save_draft">Zwischenspeichern</button>{% endif %}
+{% if page.writable %}<button type="submit" id="step-next" name="action" value="next"{% if page.step == "summary" %} class="button--secondary"{% endif %}{% if view.focus == "step-next" %} autofocus{% endif %}>{% if page.step == "summary" %}Zur Teileliste{% else %}Weiter{% endif %}</button>
+<button type="submit" id="step-save" name="action" value="save_draft" class="button--secondary">Zwischenspeichern</button>{% endif %}

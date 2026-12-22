@@ -1,10 +1,10 @@
 {% extends "platform/base.html" %}
 {% block title %}{% if errors or refusal %}Fehler: {% endif %}Prüfung {{ page.part_no }} Version {{ page.version }}{% endblock %}
+{% block back %}<p class="back-link"><a href="{% url 'suppliers:reviews' %}">Zur Prüfliste</a></p>{% endblock %}
 {% block content %}
-<p class="link-bar"><a href="{% url 'suppliers:reviews' %}">Zur Prüfliste</a></p>
-<h1>{{ page.part_no }} · {{ page.part_name }} · Version {{ page.version }}</h1>
+<div class="page-head"><div><h1>{{ page.part_no }} · {{ page.part_name }} · Version {{ page.version }}</h1></div></div>
 {% if refusal %}<div class="form-errors" id="refusal" role="alert"><p>{{ refusal }}</p></div>{% endif %}
-<dl id="review-head">
+<dl id="review-head" class="facts">
 <div><dt>Lieferant</dt><dd>{{ page.supplier }}</dd></div>
 <div><dt>Status</dt><dd>{{ page.status }}</dd></div>
 <div><dt>Lieferweg</dt><dd>{{ page.path }}</dd></div>
@@ -12,17 +12,23 @@
 <div><dt>Eingereicht am</dt><dd>{{ page.submitted_at }}</dd></div>
 <div><dt>Anmerkung des Lieferanten</dt><dd>{{ page.supplier_comment|default:"keine" }}</dd></div>
 </dl>
-<h2>Angaben</h2>
+<div class="grid-2">
+<section class="section"><h2>Angaben</h2>
 <dl id="review-values">
 {% for label, value in page.values %}<dt>{{ label }}</dt><dd>{{ value }}</dd>
 {% endfor %}{% for line in page.lines %}<dt>Zeile {{ line.line_no }}</dt><dd>{{ line.material }}, {{ line.mass }} kg je {{ page.unit }}</dd>
 {% endfor %}
 </dl>
-<h2>Hinweise</h2>
+</section>
+<section class="section"><h2>Hinweise</h2>
 {% if page.findings %}<ul id="review-findings">{% for f in page.findings %}<li>{% if f.warning %}Hinweis{% else %}Fehler{% endif %}: {{ f.text }}</li>{% endfor %}</ul>{% else %}<p id="review-findings">Keine Hinweise.</p>{% endif %}
 <h2>Vorschau</h2>
 <p id="review-preview">{{ page.preview }}</p>
+</section>
+</div>
 {% if page.reviewable %}
+<section class="section panel" aria-labelledby="decide-title"><h2 id="decide-title">Entscheidung</h2>
+<div class="grid-2">
 <form id="approve-form" method="post" action="{% url 'suppliers:review-decide' page.version_id 'approve' %}">
 {% csrf_token %}
 <button type="submit" id="review-approve">Freigeben</button>
@@ -32,7 +38,9 @@
 <label for="id_comment">Rückfrage an den Lieferanten</label>
 {% if errors.comment %}<p id="id_comment_error">{{ errors.comment }}</p>{% endif %}
 <textarea id="id_comment" name="comment" maxlength="4000"{% if errors.comment %} aria-invalid="true" autofocus{% endif %}>{{ comment }}</textarea>
-<button type="submit" id="review-return">Zurückgeben</button>
+<button type="submit" id="review-return" class="button--secondary">Zurückgeben</button>
 </form>
+</div>
+</section>
 {% endif %}
 {% endblock %}

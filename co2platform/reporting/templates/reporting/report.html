@@ -1,12 +1,12 @@
 {% extends "platform/base.html" %}
 {% block title %}Bericht Scope 3{% endblock %}
 {% block content %}
-<p class="link-bar"><a href="{% url 'reporting:dashboard' %}">Zur Übersicht</a></p>
-<h1>Bericht Scope 3</h1>
+<div class="page-head">
+<div><h1>Bericht Scope 3</h1>{% if page.run_id %}<p class="page-meta">Aus dem jüngsten abgeschlossenen Scope-3-Lauf (<a href="{% url 'runs:run' page.run_id %}">Lauf {{ page.run_id }}</a>); die CSV-Datei enthält dieselben Zeilen.</p>{% endif %}</div>
+{% if page.run_id %}<div class="page-actions"><form method="post" action="{% url 'reporting:report-create' %}">{% csrf_token %}<input type="hidden" name="run_id" value="{{ page.run_id }}"><button type="submit">Bericht erzeugen</button></form></div>{% endif %}
+</div>
 {% if page.run_id %}
-<p>Bericht aus dem jüngsten abgeschlossenen Scope-3-Lauf (<a href="{% url 'runs:run' page.run_id %}">Lauf {{ page.run_id }}</a>); die CSV-Datei enthält dieselben Zeilen.</p>
-<form method="post" action="{% url 'reporting:report-create' %}">{% csrf_token %}<input type="hidden" name="run_id" value="{{ page.run_id }}"><button type="submit">Bericht erzeugen</button></form>
-<div class="table-wrap"><table id="report">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Bericht Scope 3"><table id="report">
 <caption>Bericht Scope 3</caption>
 <thead><tr><th scope="col">Kennzahl</th><th scope="col">Wert</th><th scope="col">Einheit</th><th scope="col">Erläuterung</th></tr></thead>
 <tbody>
@@ -14,6 +14,6 @@
 {% endfor %}</tbody>
 </table></div>
 {% else %}
-<p id="report-blocked">{{ page.blocked }}</p>
+<div class="empty"><p id="report-blocked">{{ page.blocked }}</p><div class="actions"><a class="button button--secondary" href="{% url 'runs:runs' %}">Zu den Läufen</a></div></div>
 {% endif %}
 {% endblock %}
