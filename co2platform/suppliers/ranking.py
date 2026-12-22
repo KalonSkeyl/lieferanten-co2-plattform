@@ -6,19 +6,18 @@ requests and the collective actions of C.2 come with P08 (Plan P07b D2)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, localcontext
+from decimal import Decimal, localcontext
 from typing import Final
 
 from co2platform.accounts.policy import authorize
 from co2platform.accounts.selectors import list_organizations
 from co2platform.accounts.setup import current_config
-from co2platform.calc.numbers import CALC_CONTEXT
+from co2platform.calc.numbers import CALC_CONTEXT, quantize
 from co2platform.calc.scope3 import percent, rank_by_value
 from co2platform.erp.request_parts import purchase_years, supplier_numbers, supplier_purchases
 from co2platform.platform.access import Actor, acting_as
 
 TOP_N_DEFAULT: Final = 20
-ONE_PLACE: Final = Decimal("0.1")
 NOT_RANKED: Final = "nicht gereiht"
 NO_PURCHASE: Final = "kein Einkauf"
 
@@ -45,8 +44,12 @@ class RankingPage:
 
 
 def _percent(value: Decimal) -> str:
-    """One decimal place with a decimal comma (03 C.2 "in % mit einer Nachkommastelle")."""
-    return str(value.quantize(ONE_PLACE, rounding=ROUND_HALF_UP)).replace(".", ",")
+    """One decimal place with a decimal comma (03 C.2 "in % mit einer Nachkommastelle").
+
+    Rounded with calc.numbers.quantize, the one rounding of 05 11.2: the caller runs inside
+    CALC_CONTEXT, whose Inexact trap a bare Decimal.quantize would trip for 53,8462 %.
+    """
+    return format(quantize(value, 1), "f").replace(".", ",")
 
 
 def _euro(value: Decimal) -> str:

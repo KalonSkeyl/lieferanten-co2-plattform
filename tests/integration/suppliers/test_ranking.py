@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import uuid
 from decimal import Context, Decimal, localcontext
 
 import pytest
 from django.test import Client
 
-from co2platform.accounts.models import Configuration, User
+from co2platform.accounts.models import Configuration, Organization, User
 from co2platform.erp.imports import Upload, apply_erp_import, check_erp_import
 from co2platform.erp.request_parts import supplier_purchases
 from co2platform.platform.access import Actor, acting_as
 from co2platform.platform.errors import Forbidden
+from co2platform.suppliers.demo import build_demo
 from co2platform.suppliers.ranking import supplier_ranking
 from tests.builders import (
     ERP_PARTS_HEADER,
@@ -140,3 +142,32 @@ def test_the_page_shows_the_header_of_ak_060(member: User, client: Client) -> No
     assert "Top-2 decken 100,0 % des Einkaufswerts der erfassten Kaufteile 2025 ab." in text
     assert "Alpha Teile GmbH" in text
     assert client.get("/operator/suppliers/?year=abc").status_code == 200
+
+
+def test_shares_without_an_exact_first_place_are_rounded_half_up(member: User) -> None:
+    """03 C.2 "mit einer Nachkommastelle": 2:1 gives 66,6667 % and 33,3333 % in PERCENT_SCALE;
+    the display rounds them once (05 11.2) instead of raising decimal.Inexact."""
+    import_parts(
+        admin_of(member),
+        part("T-A1", "S-A", "Alpha Teile GmbH", "200000"),
+        part("T-B1", "S-B", "Beta Teile GmbH", "100000"),
+    )
+    page = supplier_ranking(actor_of(member), year=2025)
+    assert [(r.share, r.cumulative) for r in page.rows] == [("66,7", "66,7"), ("33,3", "100,0")]
+    assert page.top_share == "100,0"
+
+
+def demo_supplier_member(org_id: uuid.UUID) -> Actor:
+    org = Organization.objects.get(pk=org_id)
+    return actor_of(active_user(org, role="supplier_member", email=f"{org_id}@example.test"))
+
+
+def test_the_page_opens_on_the_demo_data(member: User, client: Client) -> None:
+    """The demo purchases give shares like 53,8462 %; the page answered 500 before (UI audit
+    2026-12-22, decimal.Inexact in _percent)."""
+    build_demo(admin_of(member), demo_supplier_member)
+    supplier_org("Lieferant ohne Einkauf")
+    log_in(client, member)
+    response = client.get("/operator/suppliers/")
+    assert response.status_code == 200
+    assert "Stahl S GmbH" in response.content.decode()
